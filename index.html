@@ -1,0 +1,206 @@
+<!doctype html>
+<!--
+  «Разведчик» © 2026 Malina Dmitry
+  SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+  Свободно для некоммерческого использования, см. файл LICENSE.
+-->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Разведчик</title>
+<style>
+  :root { --bg:#0b0f14; --card:#141b23; --line:#243140; --text:#dbe6f0; --dim:#8296aa; --accent:#ff9a2e; --bio:#5fd38d; --bad:#ff6b5e; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 "Segoe UI",sans-serif; }
+  main { max-width:620px; margin:0 auto; padding:12px; }
+  header { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  h1 { font-size:20px; margin:0; color:var(--accent); }
+  h2 { font-size:13px; margin:0 0 6px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-top:10px; }
+  .dim { color:var(--dim); }
+  .verdict { font-size:15px; }
+  .warn { border-color:var(--bad); color:var(--bad); }
+  .row { display:flex; justify-content:space-between; gap:10px; }
+  .row span:last-child { text-align:right; white-space:nowrap; }
+  .body { padding:8px 0; border-top:1px solid var(--line); }
+  .body:first-of-type { border-top:0; }
+  .body.target b { color:var(--accent); }
+  .body.here { background:#1c2836; margin:0 -12px; padding-left:12px; padding-right:12px; }
+  .bio { color:var(--bio); }
+  .tag { font-size:12px; border:1px solid var(--line); border-radius:4px; padding:0 4px; margin-left:4px; color:var(--dim); white-space:nowrap; }
+  details summary { cursor:pointer; color:var(--bio); }
+  .species { padding-left:14px; font-size:13px; }
+  .radar { display:flex; gap:14px; align-items:center; }
+  .arrows { display:flex; gap:12px; }
+  .arrow { text-align:center; min-width:56px; }
+  .arrow i { display:block; font-style:normal; font-size:30px; line-height:1; color:var(--accent); }
+  .ready { color:var(--bio); font-weight:600; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  button.on { border-color:var(--accent); color:var(--accent); }
+  input[type=search] { width:100%; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 10px; font:inherit; }
+  #cxFilter { margin:8px 0; }
+  #cxSort { margin:0 0 8px; }
+  #cxFilter[hidden] { display:none; }
+  .pick { display:flex; gap:6px; margin:8px 0; }
+  button.go { padding:0 6px; margin:2px 0; font-size:13px; }
+  .family, .head { cursor:pointer; display:flex; justify-content:space-between; gap:10px; }
+  .item { border-top:1px solid var(--line); padding:6px 0; }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; border:1px solid var(--dim); margin-right:7px; }
+  .dot.got { background:var(--bio); border-color:var(--bio); }
+  .detail { padding:6px 0 4px 16px; }
+  .detail img { display:block; max-width:100%; max-height:320px; border-radius:8px; margin:8px 0; }
+  .detail p { white-space:pre-line; margin:6px 0; }
+  a { color:var(--accent); }
+  button { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 10px; font:inherit; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button.copy { padding:1px 8px; margin:2px 0; color:var(--accent); }
+  label { display:block; margin-top:6px; }
+  input[type=number] { width:80px; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:4px; padding:2px 6px; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Разведчик</h1><span id="system" class="dim">подключение...</span></header>
+  <nav class="chips" id="tabs"><button class="on" data-tab="scout">Разведка</button><button data-tab="codex">Кодекс</button></nav>
+  <div id="scout">
+  <div id="warnings"></div>
+  <section class="card verdict" id="verdict"></section>
+  <section class="card" id="radar" hidden></section>
+  <section class="card" id="seek" hidden></section>
+  <section class="card"><h2>Заправка</h2><button id="find">Найти ближайшую заправочную звезду</button><div id="route"></div></section>
+  <section class="card"><h2>Непроданные данные</h2><div id="unsold"></div></section>
+  <section class="card"><h2 id="bodiesTitle">Тела системы</h2><div id="bodies"></div></section>
+  </div>
+  <div id="codex" hidden></div>
+  <p class="dim" style="text-align:center;font-size:13px"><a href="/about" target="_blank" style="color:inherit">О программе, источниках и лицензиях</a> · <a href="/support">Поддержать автора</a> · © 2026 Malina Dmitry</p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const cr = n => n >= 1e6 ? (n / 1e6).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' млн' : n >= 1000 ? Math.round(n / 1000).toLocaleString('ru-RU') + ' тыс' : String(n);
+const CLASS = { 'Metal rich body': 'Богатая металлами', 'High metal content body': 'Много металлов', 'Rocky body': 'Каменистая', 'Icy body': 'Ледяная',
+  'Rocky ice body': 'Камень и лёд', 'Earthlike body': 'Землеподобная', 'Water world': 'Водный мир', 'Ammonia world': 'Аммиачный мир',
+  'Water giant': 'Водный гигант', 'Gas giant with water based life': 'Газовый гигант с водной жизнью', 'Gas giant with ammonia based life': 'Газовый гигант с аммиачной жизнью' };
+const kind = b => b.star ? 'Звезда ' + b.star : CLASS[b.cls] || (/Sudarsky class (\w+)/.test(b.cls) ? 'Газовый гигант класса ' + RegExp.$1 : /giant/.test(b.cls) ? 'Газовый гигант' : b.cls || 'Тело');
+const open = new Set();
+let shown = '';
+
+function bodyHtml(b, target) {
+  const tags = [b.terraformable && 'терраформируемая', b.landable && 'посадка', b.gravity > 1 && b.landable && b.gravity.toFixed(1) + ' g',
+    b.first && 'ещё не открыта', b.mapped && 'картографирована'].filter(Boolean).map(t => '<span class="tag">' + esc(t) + '</span>').join('');
+  let html = '<div class="body' + (target ? ' target' : '') + (b.here ? ' here' : '') + '"><div class="row"><span><b>' + esc(b.name) + '</b> ' + esc(kind(b)) + tags +
+    '</span><span>' + (!b.cls && !b.star ? '' : b.cls && !b.mapped ? 'до ' + cr(b.map) : cr(b.mapped ? b.map : b.scan)) + '</span></div><div class="dim">' + (!b.cls && !b.star ? 'нет данных сканирования' : b.ls.toLocaleString('ru-RU') + ' св. сек') + '</div>';
+  if (b.bio) {
+    const p = b.prediction;
+    if (!p || !p.genera.length) html += '<div class="bio">Биосигналов: ' + b.bio + '</div>';
+    else {
+      const k = p.bonus ? 5 : 1, key = shown + '/' + b.id;
+      html += '<details data-key="' + esc(key) + '"' + (open.has(key) || b.here ? ' open' : '') + '><summary>Жизнь ' + b.done + '/' + b.bio + ': ' +
+        (p.min === p.max ? cr(p.max * k) : cr(p.min * k) + ' – ' + cr(p.max * k)) + (p.bonus ? ' (с наградой первопроходца ×5)' : '') + '</summary>' +
+        '<div class="dim">' + (p.known ? 'Роды подтверждены сканером' : 'Возможные роды; точнее после картографирования') + '</div>' +
+        p.genera.map(g => '<div class="species"><b>' + esc(g.name) + '</b> <span class="dim">· образцы через ' + g.range + ' м</span><br>' +
+          g.species.map(s => esc(s.name) + ' ' + cr(s.value * k)).join(', ') + '</div>').join('') + '</details>';
+    }
+  }
+  return html + '</div>';
+}
+
+const copy = n => '<button class="copy" data-name="' + esc(n) + '" title="Скопировать">' + esc(n) + '</button>';
+function routeHtml(r) {
+  if (!r) return '';
+  if (r.searching) return '<div class="dim">Ищу...</div>';
+  let html = '';
+  if (r.local) html += '<div class="ready">Здесь есть: ' + (r.local.ls ? 'звезда ' + esc(r.local.name) : 'главная звезда') + ' (' + esc(r.local.star) + '), ' + (r.local.ls ? r.local.ls.toLocaleString('ru-RU') + ' св. сек' : 'у точки входа') + '</div>';
+  if (r.plotted) html += '<div>По вашему маршруту: ' + copy(r.plotted.name) + ' · прыжков: ' + r.plotted.jumps + '</div>';
+  if (r.error) html += '<div class="bio" style="color:var(--bad)">' + esc(r.error) + '</div>';
+  const best = r.options[0];
+  if (best) {
+    if (best.path) html += '<div style="margin-top:6px"><b>Маршрут до ' + esc(best.name) + '</b> · прыжков: ' + best.path.length + '</div>' +
+      best.path.map((n, i) => '<div>' + (i + 1) + '. ' + copy(n) + '</div>').join('');
+    html += '<div class="dim" style="margin-top:6px">Ближайшие:</div>' + r.options.map(o => '<div class="row"><span>' + copy(o.name) + ' <span class="dim">' + esc(o.star) + '</span></span><span>' +
+      (o.distance != null ? o.distance.toLocaleString('ru-RU') + ' св. лет' : '') + '</span></div>').join('') +
+      '<div class="dim">Нажмите на название, чтобы скопировать его для поиска на карте галактики. Расчёт для прыжка ' + r.jump.toLocaleString('ru-RU') + ' св. лет по базе ' + r.source + '.</div>';
+  }
+  return html;
+}
+
+const GAS = { CarbonDioxide: 'углекислый газ', CarbonDioxideRich: 'с высоким содержанием углекислого газа', SulphurDioxide: 'диоксид серы', Ammonia: 'аммиак',
+  Water: 'водяной пар', WaterRich: 'с высоким содержанием водяного пара', Neon: 'неон', NeonRich: 'с высоким содержанием неона', Methane: 'метан',
+  MethaneRich: 'с высоким содержанием метана', Argon: 'аргон', ArgonRich: 'с высоким содержанием аргона', Nitrogen: 'азот', Oxygen: 'кислород', Helium: 'гелий' };
+function conditionsHtml(c) {
+  if (!c) return '<div class="warn card">Атмосфера неизвестна: нет ни своего скана, ни записи в базе. Показаны все виды найденных родов.</div>';
+  return '<div style="margin:2px 0 6px"><b>Атмосфера: ' + esc(c.atmosphere ? GAS[c.atmosphere] || c.atmosphere : 'нет') + '</b><br><span class="dim">' +
+    esc(CLASS[c.cls] || c.cls) + ' · ' + c.temperature + ' К · ' + c.gravity.toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' g' + (c.volcanism ? ' · есть вулканизм' : '') +
+    ' · ' + (c.source === 'scan' ? 'по вашему скану' : 'по базе Spansh') + '. Виды отобраны по этим условиям.</span></div>';
+}
+
+function seekHtml(x) {
+  let html = '<h2>Что искать на планете ' + esc(x.name) + '</h2>' + (x.signals ? conditionsHtml(x.conditions) : '');
+  if (!x.signals) return html + '<div class="dim">Биосигналы не найдены. Если сканирование FSS ещё не делали, сделайте его.</div>';
+  if (!x.genera.length) return html + '<div class="bio">Биосигналов: ' + x.signals + '</div><div class="dim">' + (x.scanned ? 'Подходящих видов по условиям не нашлось. Картографируйте планету, чтобы узнать роды.' : 'Нет данных сканирования планеты.') + '</div>';
+  if (x.done >= x.signals) return html + '<div class="ready">Вся жизнь на этой планете собрана.</div>';
+  html += '<div class="dim">' + (x.known ? 'Сканер подтвердил роды. Собрано ' + x.done + ' из ' + x.signals + '.' :
+    'Сигналов: ' + x.signals + ', подходящих родов: ' + x.genera.length + '. Это прогноз — картографируйте планету, чтобы узнать точно.') +
+    (x.bonus ? ' Цены с наградой первопроходца ×5.' : '') + '</div>';
+  html += '<div class="dim">Идите по номерам. Начатый вид доведите до трёх замеров: замер другого вида сбросит прогресс.</div>';
+  const ZONE = { flat: 'Равнины', hills: 'Холмы и горы', other: 'Местность неизвестна' };
+  let zone = '', n = 0;
+  return html + x.genera.map(g => (!g.done && g.zone !== zone ? '<h2 style="margin:10px 0 4px">' + ZONE[zone = g.zone] + '</h2>' : '') + '<div class="item">' + (g.done ? '<div class="dim">✓ ' + esc(g.name) + ' — собрано</div>' :
+    '<div><b>' + ++n + '. ' + esc(g.name) + '</b>' + (g.started ? ' <span class="ready">начат, ' + g.started + ' из 3</span>' : '') + ' <span class="dim">· образцы через ' + g.range + ' м</span></div>' +
+    (g.terrain ? '<div class="bio">Обычно: ' + esc(g.terrain) + '</div>' : '') +
+    '<div class="species">' + g.species.map(s => esc(s.name) + ' ' + cr(s.value)).join(', ') + '</div>') + '</div>').join('');
+}
+
+function render(d) {
+  $('seek').hidden = !d.seek;
+  const seek = d.seek ? seekHtml(d.seek) : '';
+  if ($('seek').dataset.html !== seek) { $('seek').innerHTML = seek; $('seek').dataset.html = seek; }
+  const route = routeHtml(d.route);
+  if ($('route').dataset.html !== route) { $('route').innerHTML = route; $('route').dataset.html = route; }
+  shown = d.system;
+  $('system').textContent = d.system ? d.system + (d.count ? ' · ' + d.known + ' из ' + d.count : '') : 'жду игру';
+  $('warnings').innerHTML = d.warnings.map(w => '<section class="card warn">' + esc(w) + '</section>').join('');
+  $('verdict').textContent = d.verdict;
+  const r = d.radar;
+  $('radar').hidden = !r;
+  if (r) $('radar').innerHTML = '<h2>Сбор образцов</h2><div class="row"><span><b>' + esc(r.title) + '</b> · ' + r.count + ' из 3</span><span>' + cr(r.value) + '</span></div>' +
+    (r.count >= 3 ? '<div class="ready">Идёт анализ</div>' : '<div class="' + (r.ready ? 'ready' : 'dim') + '">' + (r.ready ? 'Дистанция набрана, берите образец' : 'Отойдите от прошлых точек на ' + r.range + ' м') + '</div>' +
+    '<div class="arrows">' + r.points.map((p, i) => '<div class="arrow"><i style="transform:rotate(' + p.a + 'deg)">↑</i>' + p.d + ' м<div class="dim">точка ' + (i + 1) + '</div></div>').join('') + '</div>' +
+    (r.points.length ? '<div class="dim">Стрелки показывают на прошлые замеры — идите в другую сторону.</div>' : ''));
+  const u = d.unsold;
+  $('unsold').innerHTML = '<div class="row"><span>Картография, тел: ' + u.cartoBodies + '</span><span>' + cr(u.carto) + '</span></div>' +
+    '<div class="row"><span>Биология, образцов: ' + u.samples + '</span><span>' + cr(u.organic) + '</span></div>' +
+    u.list.map(o => '<div class="row dim"><span>' + esc(o.title) + ' · ' + esc(o.system) + '</span><span>' + cr(o.value) + '</span></div>').join('') +
+    (u.carto + u.organic ? '<div class="dim">При гибели всё это пропадёт.</div>' : '');
+  $('bodiesTitle').textContent = 'Тела системы' + (d.bodies.length ? ' (' + d.bodies.length + ')' : '');
+  const order = [...d.targets.map(id => d.bodies.find(b => b.id === id)), ...d.bodies.filter(b => !d.targets.includes(b.id))].filter(Boolean);
+  const html = order.map(b => bodyHtml(b, d.targets.includes(b.id))).join('') || '<div class="dim">Пока ничего не просканировано.</div>';
+  if ($('bodies').dataset.html !== html) { $('bodies').innerHTML = html; $('bodies').dataset.html = html; }
+  window.prefs = d.settings;
+}
+
+async function tick() {
+  try { render(await (await fetch('/data')).json()); }
+  catch { $('system').textContent = 'программа не запущена'; }
+  setTimeout(tick, 1000);
+}
+$('find').onclick = () => fetch('/fuel', { method: 'POST' });
+$('route').onclick = async e => {
+  const b = e.target.closest('.copy');
+  if (!b) return;
+  await navigator.clipboard.writeText(b.dataset.name);
+  b.textContent = 'Скопировано';
+  setTimeout(() => { b.textContent = b.dataset.name; }, 1200);
+};
+$('bodies').addEventListener('toggle', e => { const k = e.target.dataset.key; if (k) e.target.open ? open.add(k) : open.delete(k); }, true);
+tick();
+</script>
+<script src="/codex-ui.js"></script>
+<script src="/galaxy-ui.js"></script>
+<script src="/avatar.js"></script>
+<script src="/settings-ui.js"></script>
+<script src="/scanner-ui.js"></script>
+<script src="/help-ui.js"></script>
+</body>
+</html>

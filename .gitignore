@@ -1,0 +1,19 @@
+# ключи
+*.key
+navigator/config.json
+
+# личные настройки и история игрока
+settings.json
+marks.json
+overlay.json
+cubes.json
+
+# скачивается программой сама: чужие данные и переводы
+codex/
+
+# модель голоса и служебное
+*.pt
+*.part
+__pycache__/
+*.log
+patch-tmp.js

@@ -1,0 +1,132 @@
+<!doctype html>
+<!--
+  «Разведчик» © 2026 Malina Dmitry
+  SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+  Свободно для некоммерческого использования, см. файл LICENSE.
+  Рисунки и тексты на этой странице созданы специально для программы.
+-->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="Malina Dmitry">
+<title>Поддержать автора · Разведчик</title>
+<style>
+  :root { --bg:#05070d; --card:rgba(17,25,40,.86); --line:#27385a; --text:#dbe6f0; --dim:#8fa3bd; --accent:#ff9a2e; --ice:#7fd6ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.65 "Segoe UI",sans-serif; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; z-index:-1; }
+  main { max-width:720px; margin:0 auto; padding:14px; }
+  a { color:var(--ice); }
+  .back { display:inline-block; text-decoration:none; border:1px solid var(--line); border-radius:999px; padding:3px 14px; background:var(--card); }
+  .hero { position:relative; margin-top:10px; border:1px solid var(--line); border-radius:18px; overflow:hidden; background:#080d1a; }
+  .hero svg { display:block; width:100%; height:auto; }
+  .hero div { padding:4px 20px 18px; }
+  h1, h2 { font-family:Cambria,Georgia,serif; line-height:1.25; }
+  h1 { font-size:clamp(24px,5.5vw,34px); margin:0; color:var(--accent); }
+  h2 { font-size:21px; margin:0 0 6px; color:var(--ice); }
+  p { margin:8px 0 0; }
+  .lead { font-size:17px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px 20px; margin-top:14px; }
+  .log { font-family:Cambria,Georgia,serif; font-size:17px; border-left:3px solid var(--accent); }
+  .stamp { font:12px Consolas,monospace; letter-spacing:.12em; text-transform:uppercase; color:var(--accent); }
+  .log p:last-child { color:var(--ice); font-style:italic; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:10px; margin-top:10px; }
+  .grid div { border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:rgba(5,10,20,.6); }
+  .grid b { display:block; color:var(--accent); }
+  .gate { padding:14px; text-align:center; border-color:var(--accent); box-shadow:0 0 34px rgba(255,154,46,.22); }
+  .gate iframe { display:block; width:100%; max-width:540px; height:1620px; margin:12px auto 0; border:0; border-radius:12px; background:#fff; }
+  .button { display:inline-block; margin-top:10px; padding:8px 20px; border-radius:999px; background:var(--accent); color:#1a0f02; font-weight:600; text-decoration:none; }
+  .dim, footer { color:var(--dim); font-size:13px; }
+  footer { text-align:center; margin:18px 0 8px; }
+</style>
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<main>
+<a class="back" href="/">← Вернуться в программу</a>
+
+<div class="hero">
+  <svg viewBox="0 0 720 300" role="img" aria-label="Одинокий маяк на астероиде, корабль-разведчик и планета с кольцами">
+    <defs>
+      <radialGradient id="neb"><stop offset="0" stop-color="#3b4fa8" stop-opacity=".65"/><stop offset="1" stop-color="#3b4fa8" stop-opacity="0"/></radialGradient>
+      <radialGradient id="neb2"><stop offset="0" stop-color="#a8467a" stop-opacity=".45"/><stop offset="1" stop-color="#a8467a" stop-opacity="0"/></radialGradient>
+      <radialGradient id="pl" cx=".32" cy=".3" r=".8"><stop offset="0" stop-color="#ffd59a"/><stop offset=".45" stop-color="#d9722f"/><stop offset="1" stop-color="#2a1026"/></radialGradient>
+      <linearGradient id="trail"><stop offset="0" stop-color="#7fd6ff" stop-opacity="0"/><stop offset="1" stop-color="#7fd6ff"/></linearGradient>
+      <clipPath id="disc"><circle cx="540" cy="125" r="82"/></clipPath>
+    </defs>
+    <ellipse cx="200" cy="90" rx="260" ry="130" fill="url(#neb)"/>
+    <ellipse cx="600" cy="230" rx="240" ry="120" fill="url(#neb2)"/>
+    <g fill="#fff"><circle cx="40" cy="40" r="1.4"/><circle cx="120" cy="120" r="1"/><circle cx="205" cy="35" r="1.8"/><circle cx="300" cy="75" r="1"/><circle cx="360" cy="28" r="1.3"/><circle cx="420" cy="160" r="1"/><circle cx="455" cy="48" r="1.6"/><circle cx="662" cy="42" r="1.2"/><circle cx="690" cy="170" r="1.7"/><circle cx="262" cy="185" r="1.1"/><circle cx="80" cy="180" r="1.2"/></g>
+    <path d="M400 160 C440 190 640 130 690 88" fill="none" stroke="#e9c9a0" stroke-width="9" opacity=".35"/>
+    <circle cx="540" cy="125" r="82" fill="url(#pl)"/>
+    <g clip-path="url(#disc)" fill="none" stroke="#3a1430" opacity=".35"><path d="M455 92q85 28 170-6" stroke-width="9"/><path d="M455 128q85 30 170-4" stroke-width="5"/><path d="M455 160q85 30 170-8" stroke-width="12"/></g>
+    <path d="M690 88 C680 70 645 70 618 76 M400 160 C395 150 420 135 462 122" fill="none" stroke="#e9c9a0" stroke-width="3" opacity=".3"/>
+    <path d="M400 160 C440 190 640 130 690 88" fill="none" stroke="#ffe3bd" stroke-width="3" opacity=".8"/>
+    <path d="M0 300 L0 262 L48 246 L92 252 L130 232 L178 240 L214 262 L270 270 L330 300 Z" fill="#111a2c" stroke="#31466e"/>
+    <g stroke="#8fb0d8" stroke-width="3" fill="none"><path d="M138 232 L150 150 L162 236"/><path d="M142 208h16M145 186h11M147 168h7"/></g>
+    <circle cx="150" cy="144" r="7" fill="#ff9a2e"><animate attributeName="opacity" values="1;.35;1" dur="2.4s" repeatCount="indefinite"/></circle>
+    <g fill="none" stroke="#ff9a2e" stroke-width="2"><path d="M168 130a24 24 0 0 1 0 28M132 130a24 24 0 0 0 0 28" opacity=".8"/><path d="M182 118a42 42 0 0 1 0 52M118 118a42 42 0 0 0 0 52" opacity=".4"/></g>
+    <rect x="90" y="236" width="30" height="16" rx="3" fill="#1d2b47" stroke="#4a6698"/><rect x="97" y="241" width="6" height="6" fill="#ffd27a"/>
+    <g transform="translate(330 216) rotate(-14)"><rect x="-130" y="-3" width="118" height="6" fill="url(#trail)"/><path d="M-14-12 L22-8 L52 0 L22 8 L-14 12 L-4 0 Z" fill="#c7d6ea"/><path d="M2-9 L-16-26 L14-8 Z M2 9 L-16 26 L14 8 Z" fill="#7f97bb"/><circle cx="22" cy="0" r="3" fill="#0d1526"/></g>
+  </svg>
+  <div>
+    <h1>Сигнал с дальнего маяка</h1>
+    <p class="lead">Коммандер, ваш приёмник поймал передачу. Она короткая и касается тех, кому не всё равно, будет ли гореть этот огонь.</p>
+  </div>
+</div>
+
+<section class="log">
+  <div class="stamp">Бортовой журнал · запись без даты</div>
+  <p>Говорят, в большом космосе человек меньше пылинки. Это правда ровно до той минуты, пока пылинка не зажжёт фонарь.</p>
+  <p>Мой фонарь — маленькая программа. Она не стреляет, не торгует и не летает за вас. Она сидит рядом, читает показания приборов и тихо говорит: вот на той планете есть жизнь, вот здесь можно заправиться, а эти данные пора сдать, пока они не сгорели вместе с кораблём.</p>
+  <p>Штурман на борту машинный и спать не умеет. Зато автор умеет, хотя и делает это реже, чем следовало бы. По ночам он учит штурмана выговаривать названия туманностей, чинит то, что сломалось после очередного обновления вселенной, и придумывает новые приборы для тех, кто ушёл за край обитаемых миров.</p>
+  <p>У маяка нет кассы у входа. Его свет виден всем и ничего не стоит тому, кто плывёт мимо. Но лампы перегорают, и хорошо, когда кто-то из проходящих оставляет смотрителю немного топлива.</p>
+  <p>Если однажды этот свет помог вам вернуться домой, помогите ему гореть дальше.</p>
+</section>
+
+<section>
+  <h2>Куда уйдёт топливо</h2>
+  <div class="grid">
+    <div><b>Новые приборы</b>Утилиты для разведки, колонизации и других занятий в глубоком космосе.</div>
+    <div><b>Ремонт после бурь</b>Проверка и исправление программы, когда обновляется сама игра.</div>
+    <div><b>Голос штурмана</b>Произношение, озвучка разделов и помощь, понятная без инструкции.</div>
+  </div>
+</section>
+
+<section class="gate">
+  <h2>Шлюз снабжения</h2>
+  <p>Выберите любую сумму — даже маленькая капля топлива продлевает полёт. Форма открывается прямо здесь.</p>
+  <iframe src="https://donate.stream/donate_6351290ed092e" title="Форма доната автору" allow="payment"></iframe>
+  <p class="dim">Форму и приём платежей обеспечивает сервис donate.stream, для неё нужен интернет. Если форма не появилась или банк не открывает оплату внутри страницы:</p>
+  <a class="button" href="https://donate.stream/donate_6351290ed092e" target="_blank" rel="noopener">Открыть форму отдельно</a>
+</section>
+
+<section>
+  <h2>Помочь можно и без кредитов</h2>
+  <p>Расскажите о «Разведчике» другому пилоту, поделитесь программой с крылом или сообщите автору, какого прибора вам не хватает в пути. Донат добровольный: все функции программы открыты и без него.</p>
+  <p class="lead">Чистого вакуума вам, коммандер, и чтобы топлива всегда хватало до следующей звезды. o7</p>
+</section>
+
+<footer><a href="/about">О программе, источниках и лицензиях</a> · © 2026 Malina Dmitry</footer>
+</main>
+<script>
+// звёздное небо: рисуется кодом, без посторонних картинок
+const sky = document.getElementById('sky'), ctx = sky.getContext('2d');
+const stars = Array.from({ length: 170 }, () => ({ x: Math.random(), y: Math.random(), r: Math.random() * 1.3 + .3, p: Math.random() * 6.3 }));
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function draw(t = 0) {
+  if (sky.width !== innerWidth || sky.height !== innerHeight) { sky.width = innerWidth; sky.height = innerHeight; }
+  ctx.clearRect(0, 0, sky.width, sky.height);
+  ctx.fillStyle = '#cfe0ff';
+  for (const s of stars) {
+    ctx.globalAlpha = still ? .6 : .45 + .4 * Math.sin(t / 900 + s.p);
+    ctx.beginPath(); ctx.arc(s.x * sky.width, ((s.y * sky.height + (still ? 0 : t * s.r / 400)) % sky.height), s.r, 0, 6.3); ctx.fill();
+  }
+  if (!still) requestAnimationFrame(draw);
+}
+draw();
+addEventListener('resize', () => still && draw());
+</script>
+</body>
+</html>

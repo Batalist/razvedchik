@@ -1,0 +1,128 @@
+<!doctype html>
+<!--
+  «Разведчик» © 2026 Malina Dmitry
+  SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+  Свободно для некоммерческого использования, см. файл LICENSE.
+-->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="Malina Dmitry">
+<title>О программе и источниках · Разведчик</title>
+<style>
+  :root { --bg:#0b0f14; --card:#141b23; --line:#243140; --text:#dbe6f0; --dim:#8296aa; --link:#5ec8ff; --accent:#ff9a2e; }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.55 "Segoe UI",sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:14px; }
+  header { background:radial-gradient(circle at 85% 0,#243a63 0,transparent 55%),linear-gradient(160deg,#162030,#0d131b); border:1px solid var(--line); border-radius:14px; padding:18px; }
+  h1 { font-size:24px; margin:0; color:var(--accent); }
+  h2 { font-size:17px; margin:22px 0 0; }
+  h3 { font-size:15px; margin:0; }
+  p { margin:6px 0 0; }
+  a { color:var(--link); }
+  nav { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+  nav a { border:1px solid var(--line); border-radius:999px; padding:3px 12px; text-decoration:none; }
+  .dim { color:var(--dim); }
+  .dev { display:flex; align-items:center; gap:12px; margin-top:14px; }
+  .mark { width:46px; height:46px; flex:none; border-radius:50%; border:2px solid var(--accent); display:grid; place-items:center; font-weight:700; color:var(--accent); }
+  .dev b { display:block; font-size:17px; }
+  section, .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:11px 13px; margin-top:10px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:10px; margin-top:10px; }
+  .grid > div { margin:0; }
+  .tag { display:inline-block; font-size:12px; border:1px solid var(--line); border-radius:6px; padding:0 7px; margin-top:8px; color:var(--dim); }
+  ul { margin:6px 0 0; padding-left:18px; }
+  .yes h3 { color:#6fdc8c; }
+  .no h3 { color:#ff7b72; }
+  footer { margin:22px 0 8px; text-align:center; font-size:13px; }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Разведчик</h1>
+  <p>Помощник исследователя для Elite Dangerous Odyssey: разведка, кодекс, карты, сканер окрестностей и ИИ-штурман. Только читает файлы игры и ничего в ней не нажимает.</p>
+  <div class="dev">
+    <div class="mark" aria-hidden="true">MD</div>
+    <div><b>Malina Dmitry</b><span class="dim">Разработчик · © 2026</span></div>
+  </div>
+  <nav aria-label="Разделы страницы"><a href="#license">Лицензия</a><a href="#sources">Источники данных</a><a href="#parts">Голос и ИИ</a><a href="#privacy">Приватность</a></nav>
+</header>
+
+<h2 id="license">Лицензия</h2>
+<section>
+  <h3>Свободно для некоммерческого использования</h3>
+  <p>Код программы распространяется по лицензии <a href="https://polyformproject.org/licenses/noncommercial/1.0.0" target="_blank" rel="noopener">PolyForm Noncommercial 1.0.0</a>. <a href="/license" target="_blank">Полный текст лицензии</a> лежит рядом с программой в файле LICENSE. Юридическую силу имеет английский текст, а ниже краткое пояснение.</p>
+</section>
+<div class="grid">
+  <div class="card yes"><h3>Можно бесплатно</h3><ul><li>пользоваться для себя и своих увлечений</li><li>изучать и изменять код</li><li>передавать копии и свои доработки</li></ul></div>
+  <div class="card no"><h3>Нельзя или обязательно</h3><ul><li>нельзя продавать и использовать для заработка</li><li>при передаче приложите LICENSE и строку об авторе</li><li>программа даётся «как есть», без гарантий</li></ul></div>
+</div>
+<p class="dim">Лицензия автора не распространяется на чужие данные, тексты, модель голоса и товарные знаки: у них свои условия, перечисленные ниже. Передавая программу, не передавайте свой ключ GigaChat и личные файлы.</p>
+
+<h2 id="sources">Источники данных</h2>
+<div class="grid">
+  <div class="card">
+    <h3><a href="https://spansh.co.uk/" target="_blank" rel="noopener">Spansh</a></h3>
+    <p>Системы, планеты, станции и сигналы: сканер, карты, условия на планетах, места Древних и Таргоидов. Автор — Gareth Harper и игроки, передающие данные.</p>
+  </div>
+  <div class="card">
+    <h3><a href="https://www.edsm.net/" target="_blank" rel="noopener">EDSM</a></h3>
+    <p>Поиск ближайшей звезды для дозаправки.</p>
+  </div>
+  <div class="card">
+    <h3><a href="https://canonn.science/" target="_blank" rel="noopener">Canonn Research Group</a></h3>
+    <p>Список записей кодекса и сведения о находках Древних и Таргоидов.</p>
+  </div>
+  <div class="card">
+    <h3><a href="https://edastro.com/gec" target="_blank" rel="noopener">EDAstro, Galactic Exploration Catalog</a></h3>
+    <p>Каталог интересных мест. © CMDR Orvidius и авторы записей. Переводы и пересказы на русский — по той же лицензии.</p>
+    <a class="tag" href="https://creativecommons.org/licenses/by-nc-sa/3.0/" target="_blank" rel="noopener">CC BY-NC-SA 3.0</a>
+  </div>
+  <div class="card">
+    <h3><a href="https://elite-dangerous.fandom.com/" target="_blank" rel="noopener">Elite Dangerous Wiki (Fandom)</a></h3>
+    <p>Описания записей кодекса, условия и цены биологии. Тексты участников вики; у статей кодекса есть ссылка на оригинал. Переводы — по той же лицензии.</p>
+    <a class="tag" href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a>
+  </div>
+  <div class="card">
+    <h3>Формулы стоимости данных</h3>
+    <p>Общепринятые формулы сообщества из темы CMDR MattG на форуме Frontier.</p>
+  </div>
+</div>
+
+<h2 id="parts">Голос, ИИ и облики</h2>
+<section>
+  <h3><a href="https://developers.sber.ru/docs/ru/policies/gigachat-agreement/individuals" target="_blank" rel="noopener">GigaChat</a></h3>
+  <p>Штурман и переводы. Тексты создаются нейросетью и могут содержать ошибки. В бесплатном режиме — только личное некоммерческое использование; у каждого пользователя свой ключ, передавать его нельзя.</p>
+</section>
+<section>
+  <h3><a href="https://github.com/snakers4/silero-models" target="_blank" rel="noopener">Silero</a></h3>
+  <p>Нейросетевой голос штурмана, только некоммерческое использование. Работает на этом компьютере, текст никуда не отправляется. Нужны Python и библиотека torch; без них говорит голос Windows.</p>
+  <a class="tag" href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>
+</section>
+<section>
+  <h3>Облики штурмана</h3>
+  <p>ИИ-штурманы: Океан, Монолит, Позитрон, Спираль, Киберпризрак и Триада. Это собственные рисунки программы, созданные по мотивам известных писателей фантастики, которые не нуждаются в представлении. Чужие изображения не используются. Программа не связана с писателями и правообладателями и не одобрена ими.</p>
+</section>
+
+<h2 id="privacy">Что уходит из вашего компьютера</h2>
+<section>
+  <ul>
+    <li>При голосовом вводе звук с микрофона обрабатывает служба распознавания речи вашего браузера, обычно на серверах его производителя. Без кнопки и галочки микрофон не используется.</li>
+    <li>Страница «Поддержать автора» загружает форму сервиса donate.stream. Данные, которые вы в неё вводите, и оплату обрабатывают этот сервис и платёжная система, программа их не видит.</li>
+    <li>В Spansh и EDSM — координаты и адреса систем.</li>
+    <li>В GigaChat — ваши вопросы, сведения о текущей системе, топливе, корпусе, маршруте и находках сканера.</li>
+    <li>При голосовом вводе звук распознаёт служба браузера.</li>
+  </ul>
+</section>
+
+<h2>Elite Dangerous</h2>
+<section>
+  <p>Программа сделана игроком для некоммерческого использования. Она не одобрена компанией Frontier Developments plc и не отражает её взглядов; сотрудники Frontier не участвовали в её создании. Elite Dangerous — товарный знак Frontier Developments plc.</p>
+</section>
+
+<footer class="dim">© 2026 Malina Dmitry · PolyForm Noncommercial 1.0.0 · <a href="/support">Поддержать автора</a> · <a href="/">Вернуться в программу</a></footer>
+</main>
+</body>
+</html>
