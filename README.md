@@ -7,6 +7,7 @@
 ## Оглавление
 
 - [Возможности](#возможности)
+- [Как это выглядит](#как-это-выглядит)
 - [Что понадобится](#что-понадобится)
 - [Установка и запуск](#установка-и-запуск)
 - [Частые вопросы](#частые-вопросы)
@@ -24,6 +25,122 @@
 - Карта галактики и системы, сканер окрестностей.
 - ИИ-штурман с голосом, голосовым вводом и шестью обликами.
 - Плашка поверх игры и встроенная справка с иллюстрациями.
+
+## Как это выглядит
+
+Нажмите на картинку, чтобы открыть её целиком.
+
+### Разведка
+
+<table>
+<tr>
+<td width="50%" valign="top" align="center"><a href="help/start.png"><img src="help/start.png" alt="Главное окно и совет по системе" width="100%"></a><br><sub>Главное окно и совет по системе</sub></td>
+<td width="50%" valign="top" align="center"><a href="help/scout.png"><img src="help/scout.png" alt="Что искать на планете и порядок сбора" width="100%"></a><br><sub>Что искать на планете и порядок сбора</sub></td>
+</tr>
+</table>
+
+<table>
+<tr>
+<td width="50%" valign="top" align="center"><a href="help/bodies.png"><img src="help/bodies.png" alt="Тела системы и оценка находок" width="100%"></a><br><sub>Тела системы и оценка находок</sub></td>
+<td width="50%"></td>
+</tr>
+</table>
+
+### Кодекс
+
+<table>
+<tr>
+<td width="50%" valign="top" align="center"><a href="help/codex.png"><img src="help/codex.png" alt="Биология" width="100%"></a><br><sub>Биология</sub></td>
+<td width="50%" valign="top" align="center"><a href="docs/screenshots/codex-card.png"><img src="docs/screenshots/codex-card.png" alt="Карточка находки с озвучкой" width="100%"></a><br><sub>Карточка находки с озвучкой</sub></td>
+</tr>
+</table>
+
+<table>
+<tr>
+<td width="50%" valign="top" align="center"><a href="docs/screenshots/codex-geology.png"><img src="docs/screenshots/codex-geology.png" alt="Геология" width="100%"></a><br><sub>Геология</sub></td>
+<td width="50%" valign="top" align="center"><a href="docs/screenshots/codex-civilizations.png"><img src="docs/screenshots/codex-civilizations.png" alt="Следы цивилизаций" width="100%"></a><br><sub>Следы цивилизаций</sub></td>
+</tr>
+</table>
+
+<table>
+<tr>
+<td width="50%" valign="top" align="center"><a href="docs/screenshots/codex-stars.png"><img src="docs/screenshots/codex-stars.png" alt="Звёзды и планеты" width="100%"></a><br><sub>Звёзды и планеты</sub></td>
+<td width="50%" valign="top" align="center"><a href="docs/screenshots/codex-places.png"><img src="docs/screenshots/codex-places.png" alt="Интересные места" width="100%"></a><br><sub>Интересные места</sub></td>
+</tr>
+</table>
+
+### Карта
+
+<table>
+<tr>
+<td width="50%" valign="top" align="center"><a href="help/map.png"><img src="help/map.png" alt="Галактика и пройденный путь" width="100%"></a><br><sub>Галактика и пройденный путь</sub></td>
+<td width="50%" valign="top" align="center"><a href="docs/screenshots/map-3d.png"><img src="docs/screenshots/map-3d.png" alt="Галактика в объёме" width="100%"></a><br><sub>Галактика в объёме</sub></td>
+</tr>
+</table>
+
+<table>
+<tr>
+<td width="50%" valign="top" align="center"><a href="docs/screenshots/map-system.png"><img src="docs/screenshots/map-system.png" alt="Карта системы" width="100%"></a><br><sub>Карта системы</sub></td>
+<td width="50%"></td>
+</tr>
+</table>
+
+### Сканер и штурман
+
+<table>
+<tr>
+<td width="50%" valign="top" align="center"><a href="help/scanner.png"><img src="help/scanner.png" alt="Радар окрестностей" width="100%"></a><br><sub>Радар окрестностей</sub></td>
+<td width="50%" valign="top" align="center"><a href="help/route.png"><img src="help/route.png" alt="Маршрут из игры" width="100%"></a><br><sub>Маршрут из игры</sub></td>
+</tr>
+</table>
+
+<table>
+<tr>
+<td width="50%" valign="top" align="center"><a href="help/voice.png"><img src="help/voice.png" alt="Вопрос штурману текстом или голосом" width="100%"></a><br><sub>Вопрос штурману текстом или голосом</sub></td>
+<td width="50%"></td>
+</tr>
+</table>
+
+### Настройки
+
+<table>
+<tr>
+<td width="50%" valign="top" align="center"><a href="help/settings.png"><img src="help/settings.png" alt="Голос, плашка и советы" width="100%"></a><br><sub>Голос, плашка и советы</sub></td>
+<td width="50%" valign="top" align="center"><a href="help/looks.png"><img src="help/looks.png" alt="Шесть обликов штурмана" width="100%"></a><br><sub>Шесть обликов штурмана</sub></td>
+</tr>
+</table>
+
+<table>
+<tr>
+<td width="50%" valign="top" align="center"><a href="help/key.png"><img src="help/key.png" alt="Ключ GigaChat" width="100%"></a><br><sub>Ключ GigaChat</sub></td>
+<td width="50%"></td>
+</tr>
+</table>
+
+### Плашка поверх игры
+
+<table>
+<tr>
+<td width="50%" valign="top" align="center"><a href="docs/screenshots/overlay.png"><img src="docs/screenshots/overlay.png" alt="Подсказки в плашке (вид на тёмном фоне)" width="100%"></a><br><sub>Подсказки в плашке (вид на тёмном фоне)</sub></td>
+<td width="50%"></td>
+</tr>
+</table>
+
+### Справка и другие страницы
+
+<table>
+<tr>
+<td width="50%" valign="top" align="center"><a href="docs/screenshots/help.png"><img src="docs/screenshots/help.png" alt="Встроенная справка с озвучкой" width="100%"></a><br><sub>Встроенная справка с озвучкой</sub></td>
+<td width="50%" valign="top" align="center"><a href="docs/screenshots/about.png"><img src="docs/screenshots/about.png" alt="О программе, источниках и лицензиях" width="100%"></a><br><sub>О программе, источниках и лицензиях</sub></td>
+</tr>
+</table>
+
+<table>
+<tr>
+<td width="50%" valign="top" align="center"><a href="docs/screenshots/support.png"><img src="docs/screenshots/support.png" alt="Поддержать автора" width="100%"></a><br><sub>Поддержать автора</sub></td>
+<td width="50%"></td>
+</tr>
+</table>
 
 ## Что понадобится
 
