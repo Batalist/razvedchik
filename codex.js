@@ -316,6 +316,13 @@ async function translate(id) {
   }
 }
 
+// снимок вида для вкладки «Разведка»: сначала та расцветка, что уже находили, затем лёгкий jpg
+function photo(genus, species) {
+  const list = (ref || []).filter(x => x.image && x.cls === genus && latin(speciesOf(x.en)) === species);
+  const best = list.find(x => mine.has(x.id)) || list.find(x => /\.jpe?g$/i.test(x.image)) || list[0];
+  return best ? best.image : '';
+}
+
 const stamp = () => ({ version, status, updated, system: state.here.system });
 const places = () => poi;
-module.exports = { places, handle, start, update, updatePlaces, index, detail, translate, stamp };
+module.exports = { photo, places, handle, start, update, updatePlaces, index, detail, translate, stamp };

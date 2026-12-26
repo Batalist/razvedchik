@@ -190,7 +190,7 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (req.method !== 'GET') return send(res, 405, 'text/plain', 'нет');
-  const shot = /^\/help\/(start|scout|bodies|codex|map|scanner|route|voice|looks|settings|key)\.png$/.exec(url.pathname);
+  const shot = /^\/help\/(start|scout|seek|materials|bodies|codex|map|scanner|route|voice|looks|settings|key)\.png$/.exec(url.pathname);
   if (shot) {
     res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
     return res.end(fs.readFileSync(path.join(__dirname, 'help', shot[1] + '.png')));
@@ -220,6 +220,9 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/codex/entry') return json(res, codex.detail(url.searchParams.get('id') || '') || {});
   if (url.pathname === '/data') {
     const v = state.view();
+    // фото из того же списка, что и в «Кодексе»
+    const groups = (v.seek ? v.seek.genera : []).concat(...v.bodies.map(b => b.prediction ? b.prediction.genera : []));
+    for (const g of groups) for (const s of g.species) s.photo = codex.photo(g.genus, s.name);
     return json(res, { ...v, warnings: v.warnings.concat(fuel.warnings()), voice: config.voice, route: fuel.view() });
   }
   if (url.pathname === '/overlay') {

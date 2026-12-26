@@ -149,7 +149,7 @@ function handle(e, live) {
         star: e.StarType || '', cls: e.PlanetClass || '', mass: e.StarType ? e.StellarMass : e.MassEM, ls: e.DistanceFromArrivalLS || 0,
         terraformable: !!e.TerraformState, atmosphere: e.AtmosphereType && e.AtmosphereType !== 'None' && e.Atmosphere ? e.AtmosphereType : '',
         volcanism: e.Volcanism || '', gravity: (e.SurfaceGravity || 0) / 9.80665, temperature: e.SurfaceTemperature || 0,
-        landable: !!e.Landable, discovered: !!e.WasDiscovered, mappedBefore: !!e.WasMapped, footfalled: e.WasFootfalled
+        landable: !!e.Landable, materials: (e.Materials || []).map(m => [m.Name, m.Percent]), discovered: !!e.WasDiscovered, mappedBefore: !!e.WasMapped, footfalled: e.WasFootfalled
       });
       remember(String(e.SystemAddress), b, e.StarSystem);
       break;
@@ -250,7 +250,7 @@ function seek() {
   if (!b || b.star || !(b.bio || b.landable)) return null;
   const p = prediction(s, b), k = p && p.bonus ? 5 : 1;
   const started = sample && sample.address === here.address && sample.bodyId === b.id ? sample : null;
-  const genera = p ? p.genera.map(g => ({ zone: bio.zoneOf(g.genus), started: started && started.genus === g.genus ? started.count : 0, name: g.name, range: g.range, terrain: bio.TERRAIN[g.genus] || '',
+  const genera = p ? p.genera.map(g => ({ zone: bio.zoneOf(g.genus), started: started && started.genus === g.genus ? started.count : 0, genus: g.genus, name: g.name, range: g.range, terrain: bio.TERRAIN[g.genus] || '',
     done: b.done.has(g.genus), species: g.species.map(x => ({ name: x.name, value: x.value * k })) }))
     : [];
   // порядок: сначала начатый замер, затем вся его местность, потом самая прибыльная из остальных
@@ -279,8 +279,18 @@ function view() {
     return { id: b.id, name: short(s, b), star: b.star, cls: b.cls, ls: Math.round(b.ls || 0), terraformable: b.terraformable,
       landable: b.landable, gravity: b.gravity, atmosphere: b.atmosphere, bio: b.bio, done: b.done.size,
       scan: worth(b, false), map: b.cls ? worth(b, true) : 0, mapped: !!b.mapped, first: b.discovered === false,
-      firstFoot: b.footfalled === false, prediction: p, here: b.id === here.bodyId };
-  }).sort((a, b) => a.ls - b.ls) : [];
+      firstFoot: b.footfalled === false, materials: b.materials, prediction: p, here: b.id === here.bodyId };
+  }) : [];
+  const known = bodies.length;
+  // чего не сканировали сами, берём из базы и помечаем
+  for (const [id, x] of (s && s.base) || []) {
+    const mine = bodies.find(b => b.id === id);
+    if (mine && (mine.cls || mine.star)) continue;
+    const extra = { star: x.star, cls: x.cls, ls: Math.round(x.ls), gravity: x.gravity, atmosphere: x.atmosphere, landable: x.landable, terraformable: x.terraformable, materials: x.materials, base: true };
+    if (mine) Object.assign(mine, extra);
+    else bodies.push({ id, name: short(s, x), bio: 0, done: 0, scan: 0, map: 0, here: id === here.bodyId, ...extra });
+  }
+  bodies.sort((a, b) => a.ls - b.ls);
   const fuel = here.fuelCap && here.fuel != null ? Math.round(here.fuel / here.fuelCap * 100) : null;
   const warnings = [];
   if (fuel != null && fuel < 30) warnings.push('Топлива ' + fuel + '%: заправьтесь у звезды классов K, G, B, F, O, A, M.');
@@ -289,7 +299,7 @@ function view() {
   for (const b of bodies) if (b.here && b.gravity > 1) warnings.push('Высокая гравитация на теле ' + b.name + ': ' + b.gravity.toFixed(2) + ' g.');
   const sum = list => list.reduce((a, x) => a + x.value, 0);
   return {
-    system: here.system, count: s ? s.count : 0, known: bodies.length, all: !!(s && s.all),
+    system: here.system, count: s ? s.count : 0, known, all: !!(s && s.all),
     verdict: verdict(here.address) || (s && s.count ? 'Досканируйте систему: известно не всё.' : 'Сделайте гудок и сканирование FSS.'),
     targets: targets(here.address).map(t => t.b.id), bodies, fuel, hull: Math.round(here.hull * 100), warnings, radar: radar(),
     unsold: { carto: sum([...carto.values()]), cartoBodies: carto.size, organic: sum(organic), samples: organic.length,

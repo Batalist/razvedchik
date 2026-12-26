@@ -30,6 +30,8 @@
   .bio { color:var(--bio); }
   .tag { font-size:12px; border:1px solid var(--line); border-radius:4px; padding:0 4px; margin-left:4px; color:var(--dim); white-space:nowrap; }
   details summary { cursor:pointer; color:var(--bio); }
+  details summary.plain { color:var(--text); }
+  details summary.dim { color:var(--dim); }
   .species { padding-left:14px; font-size:13px; }
   .radar { display:flex; gap:14px; align-items:center; }
   .arrows { display:flex; gap:12px; }
@@ -56,6 +58,37 @@
   button:hover { border-color:var(--accent); }
   button.copy { padding:1px 8px; margin:2px 0; color:var(--accent); }
   label { display:block; margin-top:6px; }
+  svg.ic { width:16px; height:16px; vertical-align:-3px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  #status { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; margin-top:10px; }
+  #status .card { margin:0; display:flex; align-items:center; gap:10px; padding:8px 10px; }
+  #status svg { width:34px; height:34px; flex:none; fill:none; stroke-width:3; }
+  #status b { display:block; font-size:16px; line-height:1.2; white-space:nowrap; }
+  #status small { color:var(--dim); font-size:12px; }
+  .stop { position:relative; padding:0 0 10px 20px; border-left:2px solid var(--line); margin-left:5px; }
+  .stop:last-of-type { border-left-color:transparent; padding-bottom:4px; }
+  .stop::before { content:''; position:absolute; left:-6px; top:4px; width:10px; height:10px; border-radius:50%; background:var(--accent); }
+  .pills { display:flex; flex-wrap:wrap; gap:5px; margin-top:4px; }
+  .pill { display:inline-flex; align-items:center; gap:4px; border:1px solid var(--line); border-radius:12px; padding:1px 8px; font-size:13px; white-space:nowrap; }
+  .pill.life { border-color:var(--bio); }
+  .pill.target { color:var(--accent); font-weight:600; }
+  .pill.me { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+  .star { width:9px; height:9px; border-radius:50%; background:var(--accent); }
+  .legend { display:flex; flex-wrap:wrap; gap:4px 12px; font-size:12px; color:var(--dim); margin-top:6px; }
+  .bar { display:grid; grid-template-columns:118px 1fr auto; gap:8px; align-items:center; margin:5px 0; font-size:13px; }
+  .bar .name { display:flex; align-items:center; gap:6px; color:var(--bio); }
+  .bar .track { height:10px; background:var(--bg); border-radius:5px; overflow:hidden; }
+  .bar .track i { display:block; height:100%; background:var(--bio); border-radius:5px; }
+  .bar.done { opacity:.5; }
+  .shots { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; }
+  .shot { padding:0; overflow:hidden; text-align:left; font-size:13px; }
+  .shot img, .shot .none { display:block; width:100%; height:96px; object-fit:cover; background:var(--bg); }
+  .shot .none { display:flex; align-items:center; justify-content:center; color:var(--dim); }
+  .shot span { display:block; padding:4px 8px; }
+  dialog { width:min(92vw,600px); max-height:90vh; background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:12px; }
+  dialog::backdrop { background:rgba(0,0,0,.75); }
+  dialog img { display:block; width:100%; border-radius:8px; margin:4px 0 12px; min-height:120px; background:var(--bg); }
+  .grade { color:var(--accent); font-size:11px; letter-spacing:1px; white-space:nowrap; }
+  #status[hidden] { display:none; }
   input[type=number] { width:80px; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:4px; padding:2px 6px; }
 </style>
 </head>
@@ -65,9 +98,15 @@
   <nav class="chips" id="tabs"><button class="on" data-tab="scout">Разведка</button><button data-tab="codex">Кодекс</button></nav>
   <div id="scout">
   <div id="warnings"></div>
+  <div id="status"></div>
   <section class="card verdict" id="verdict"></section>
   <section class="card" id="radar" hidden></section>
+  <section class="card" id="ruler" hidden></section>
+  <section class="card" id="chart" hidden></section>
+  <section class="card" id="photos" hidden></section>
   <section class="card" id="seek" hidden></section>
+  <section class="card" id="materials" hidden></section>
+  <dialog id="viewer"></dialog>
   <section class="card"><h2>Заправка</h2><button id="find">Найти ближайшую заправочную звезду</button><div id="route"></div></section>
   <section class="card"><h2>Непроданные данные</h2><div id="unsold"></div></section>
   <section class="card"><h2 id="bodiesTitle">Тела системы</h2><div id="bodies"></div></section>
@@ -86,11 +125,15 @@ const kind = b => b.star ? 'Звезда ' + b.star : CLASS[b.cls] || (/Sudarsky
 const open = new Set();
 let shown = '';
 
-function bodyHtml(b, target) {
+function bodyHtml(b, target, seeking) {
+  const cls = 'body' + (target ? ' target' : '') + (b.here ? ' here' : '');
+  // планета под вами уже разобрана в карточке «Что искать»
+  if (b.here && seeking) return '<div class="' + cls + '"><div class="row"><span><b>' + esc(b.name) + '</b> ' + esc(kind(b)) + '<span class="tag">вы здесь</span></span><span class="dim">подробности выше</span></div></div>';
   const tags = [b.terraformable && 'терраформируемая', b.landable && 'посадка', b.gravity > 1 && b.landable && b.gravity.toFixed(1) + ' g',
     b.first && 'ещё не открыта', b.mapped && 'картографирована'].filter(Boolean).map(t => '<span class="tag">' + esc(t) + '</span>').join('');
-  let html = '<div class="body' + (target ? ' target' : '') + (b.here ? ' here' : '') + '"><div class="row"><span><b>' + esc(b.name) + '</b> ' + esc(kind(b)) + tags +
-    '</span><span>' + (!b.cls && !b.star ? '' : b.cls && !b.mapped ? 'до ' + cr(b.map) : cr(b.mapped ? b.map : b.scan)) + '</span></div><div class="dim">' + (!b.cls && !b.star ? 'нет данных сканирования' : b.ls.toLocaleString('ru-RU') + ' св. сек') + '</div>';
+  let html = '<div class="' + cls + '"><div class="row"><span><b>' + esc(b.name) + '</b> ' + esc(kind(b)) + tags +
+    '</span><span>' + (b.base || (!b.cls && !b.star) ? '' : b.cls && !b.mapped ? 'до ' + cr(b.map) : cr(b.mapped ? b.map : b.scan)) + '</span></div><div class="dim">' + esc(!b.cls && !b.star ? 'нет данных сканирования' : b.ls.toLocaleString('ru-RU') + ' св. сек' + (b.base ? (b.star ? '' : ' · ' + b.gravity.toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' g' +
+    (/giant/i.test(b.cls) ? '' : ' · ' + (b.atmosphere ? 'атмосфера: ' + (GAS[b.atmosphere] || b.atmosphere) : 'без атмосферы'))) + ' · по базе Spansh' : '')) + '</div>';
   if (b.bio) {
     const p = b.prediction;
     if (!p || !p.genera.length) html += '<div class="bio">Биосигналов: ' + b.bio + '</div>';
@@ -135,6 +178,10 @@ function conditionsHtml(c) {
     ' · ' + (c.source === 'scan' ? 'по вашему скану' : 'по базе Spansh') + '. Виды отобраны по этим условиям.</span></div>';
 }
 
+// подсказки раскрываются по нажатию и остаются открытыми при обновлении окна
+const spoiler = (key, title, inner, style) => '<details data-key="' + esc(key) + '"' + (open.has(key) ? ' open' : '') + '><summary class="' + style + '">' + title + '</summary>' + inner + '</details>';
+const genusHead = (g, title) => g.terrain ? spoiler('terrain/' + g.name, title, '<div class="bio">Обычно: ' + esc(g.terrain) + '</div>', 'plain') : '<div>' + title + '</div>';
+
 function seekHtml(x) {
   let html = '<h2>Что искать на планете ' + esc(x.name) + '</h2>' + (x.signals ? conditionsHtml(x.conditions) : '');
   if (!x.signals) return html + '<div class="dim">Биосигналы не найдены. Если сканирование FSS ещё не делали, сделайте его.</div>';
@@ -143,16 +190,175 @@ function seekHtml(x) {
   html += '<div class="dim">' + (x.known ? 'Сканер подтвердил роды. Собрано ' + x.done + ' из ' + x.signals + '.' :
     'Сигналов: ' + x.signals + ', подходящих родов: ' + x.genera.length + '. Это прогноз — картографируйте планету, чтобы узнать точно.') +
     (x.bonus ? ' Цены с наградой первопроходца ×5.' : '') + '</div>';
-  html += '<div class="dim">Идите по номерам. Начатый вид доведите до трёх замеров: замер другого вида сбросит прогресс.</div>';
+  html += spoiler('hint', 'Как собирать', '<div class="dim">Идите по номерам. Начатый вид доведите до трёх замеров: замер другого вида сбросит прогресс.</div>', 'dim');
   const ZONE = { flat: 'Равнины', hills: 'Холмы и горы', other: 'Местность неизвестна' };
   let zone = '', n = 0;
   return html + x.genera.map(g => (!g.done && g.zone !== zone ? '<h2 style="margin:10px 0 4px">' + ZONE[zone = g.zone] + '</h2>' : '') + '<div class="item">' + (g.done ? '<div class="dim">✓ ' + esc(g.name) + ' — собрано</div>' :
-    '<div><b>' + ++n + '. ' + esc(g.name) + '</b>' + (g.started ? ' <span class="ready">начат, ' + g.started + ' из 3</span>' : '') + ' <span class="dim">· образцы через ' + g.range + ' м</span></div>' +
-    (g.terrain ? '<div class="bio">Обычно: ' + esc(g.terrain) + '</div>' : '') +
+    genusHead(g, '<b>' + ++n + '. ' + esc(g.name) + '</b>' + (g.started ? ' <span class="ready">начат, ' + g.started + ' из 3</span>' : '') + ' <span class="dim">· образцы через ' + g.range + ' м</span>') +
     '<div class="species">' + g.species.map(s => esc(s.name) + ' ' + cr(s.value)).join(', ') + '</div>') + '</div>').join('');
 }
 
+// значки нарисованы для программы: простые силуэты, не картинки из игры
+const icon = d => '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="' + d + '"/></svg>';
+const LEAF = 'M3 13C3 6 7 3 13 3c0 7-4 10-10 10zM3 13l6-6';
+const PLANT = {
+  'Алеоиды': 'M8 14V7M8 9C5 9 3 7 2 4c3 0 5 2 6 5M8 9c3 0 5-2 6-5-3 0-5 2-6 5M8 7V2',
+  'Бактерии': 'M5 6.5a2.5 2.5 0 1 0 .1 0M11 4a1.8 1.8 0 1 0 .1 0M10 9.5a2.8 2.8 0 1 0 .1 0',
+  'Кактусоиды': 'M8 14V3M8 9H4V5M8 11h4V6',
+  'Клипеусы': 'M2 12c0-5 3-9 6-9s6 4 6 9H2zM8 3v9M5 5l1 7M11 5l-1 7',
+  'Моллюски': 'M8 13L2 7c2-5 10-5 12 0l-6 6zM8 13V4M8 13L5 5M8 13l3-8',
+  'Электрицея': 'M9 2L4 9h4l-1 5 5-7H8l1-5z',
+  'Фонтикулы': 'M5 14h6M6 14l1-6h2l1 6M8 8c0-5-4-5-5-2M8 8c0-5 4-5 5-2M8 8V2',
+  'Кустарники': 'M8 14V8M8 10L4 6M8 9l4-4M4 6V3M4 6H2M12 5V2M12 5h2M8 8V4',
+  'Дымники': 'M3 14h10M5 14l2-4h2l2 4M8 8c-2-1 2-3 0-5',
+  'Фунгоиды': 'M2 8c0-7 12-7 12 0H2zM7 8v6M9 8v6',
+  'Оссии': 'M4 14c0-7 2-11 8-12M5 9l6-1M6 6l5-1M4 12l6-1',
+  'Рецептоиды': 'M8 14V9M8 9C3 9 2 5 3 2c2 1 2 4 5 4s3-3 5-4c1 3 0 7-5 7z',
+  'Стратумы': 'M2 5l6-2 6 2-6 2-6-2zM2 8l6 2 6-2M2 11l6 2 6-2',
+  'Тубусы': 'M3 14V6M6 14V6M3 6h3M9 14V3M13 14V3M9 3h4M2 14h12',
+  'Дерновины': 'M8 14C8 9 6 5 3 3M8 14C8 8 9 4 11 2M8 14c1-4 3-7 6-8M8 14c-1-3-3-5-6-6M4 14h8',
+  'Трубчатые клубни': 'M2 12c3 0 2-8 6-8s3 8 6 8M5 8a1.3 1.3 0 1 0 .1 0M11 8a1.3 1.3 0 1 0 .1 0',
+  'Мозговые деревья': 'M8 14V9M5 9c-4 0-3-6 1-5 1-3 6-2 5 1 4 0 3 5-1 4H5z'
+};
+const plantIcon = name => icon(PLANT[name] || LEAF);
+const LAND = icon('M8 2v8M4.5 7L8 10.5 11.5 7M3 14h10');
+const FLAG = icon('M4 14V2M4 3h9l-2.5 3L13 9H4');
+
+const put = (id, html) => {
+  $(id).hidden = !html;
+  if ($(id).dataset.html !== html) { $(id).innerHTML = html; $(id).dataset.html = html; }
+};
+
+const ring = (part, color) => '<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" stroke="var(--line)"/><circle cx="18" cy="18" r="15" stroke="' + color +
+  '" stroke-dasharray="' + (94.25 * Math.max(0, Math.min(1, part))).toFixed(1) + ' 95" transform="rotate(-90 18 18)"/></svg>';
+const tile = (art, value, label) => '<div class="card">' + art + '<span><b>' + value + '</b><small>' + label + '</small></span></div>';
+const level = percent => percent < 30 ? 'var(--bad)' : percent < 70 ? 'var(--accent)' : 'var(--bio)';
+function statusHtml(d) {
+  if (!d.system) return '';
+  const total = d.unsold.carto + d.unsold.organic;
+  return tile(ring(d.count ? d.known / d.count : 0, d.all ? 'var(--bio)' : 'var(--accent)'), d.count ? d.known + ' из ' + d.count : 'нет гудка', 'просканировано') +
+    tile(ring(d.hull / 100, level(d.hull)), d.hull + '%', 'корпус') +
+    (d.fuel == null ? '' : tile(ring(d.fuel / 100, level(d.fuel)), d.fuel + '%', 'топливо')) +
+    tile('<svg viewBox="0 0 36 36" stroke="var(--accent)"><path d="M18 4l12 14-12 14L6 18 18 4zM6 18h24"/></svg>', cr(total), 'не продано');
+}
+
+// расстояния от точки входа: близкие тела собраны в одну остановку
+function rulerHtml(d) {
+  const list = d.bodies.filter(b => b.star || b.cls).sort((a, b) => a.ls - b.ls);
+  if (list.length < 2) return '';
+  const stops = [];
+  for (const b of list) {
+    const s = stops[stops.length - 1];
+    if (s && b.ls - s[0].ls <= Math.max(60, s[0].ls * 0.03)) s.push(b);
+    else stops.push([b]);
+  }
+  const num = n => n.toLocaleString('ru-RU');
+  const pill = b => {
+    const target = d.targets.includes(b.id);
+    return '<span class="pill' + (b.bio ? ' life' : '') + (target ? ' target' : '') + (b.here ? ' me' : '') + '" title="' + esc(kind(b)) + '">' +
+      (b.star ? '<i class="star"></i>' : '') + esc(b.name) + (b.bio ? '<span class="bio">' + icon(LEAF) + b.bio + '</span>' : '') +
+      (b.landable ? LAND : '') + (b.landable && b.gravity > 1 ? '<span style="color:var(--bad)">' + b.gravity.toFixed(1).replace('.', ',') + ' g</span>' : '') +
+      (b.firstFoot ? FLAG : '') + '</span>';
+  };
+  const has = test => list.some(test);
+  return '<h2>Расстояния от точки входа</h2>' + stops.map(s => {
+    const from = s[0].ls, to = s[s.length - 1].ls;
+    return '<div class="stop"><div class="dim">' + num(from) + (to > from ? ' – ' + num(to) : '') + ' св. сек' + (s.some(b => b.here) ? ' · вы здесь' : '') +
+      '</div><div class="pills">' + s.map(pill).join('') + '</div></div>';
+  }).join('') + '<div class="legend">' + [
+    has(b => b.bio) && '<span class="bio">' + icon(LEAF) + ' биосигналы</span>',
+    has(b => b.landable) && '<span>' + LAND + ' можно сесть</span>',
+    has(b => b.firstFoot) && '<span>' + FLAG + ' никто не высаживался, награда ×5</span>',
+    d.targets.length && '<span style="color:var(--accent)">оранжевым — стоит посетить</span>'
+  ].filter(Boolean).join('') + '</div>';
+}
+
+// планета, роды которой показываем: под вами, а если её нет — лучшая цель
+function plants(d) {
+  let x = d.seek && d.seek.genera.length ? d.seek : null, k = 1;
+  if (!x) {
+    const b = d.targets.map(id => d.bodies.find(y => y.id === id)).find(y => y && y.prediction && y.prediction.genera.length);
+    if (!b) return null;
+    x = { name: b.name, genera: b.prediction.genera, known: b.prediction.known };
+    k = b.prediction.bonus ? 5 : 1;                        // в прогнозе цены без надбавки
+  }
+  const rows = x.genera.map(g => {
+    const species = g.species.map(s => ({ name: s.name, value: s.value * k, photo: safeUrl(s.photo) })).sort((a, b) => b.value - a.value);
+    return { name: g.name, done: g.done, started: g.started, value: species[0].value, species };
+  }).sort((a, b) => b.value - a.value);
+  return { planet: x.name, known: x.known, rows };
+}
+
+function chartHtml(x) {
+  if (!x) return '';
+  const rows = x.rows;
+  const top = rows[0].value || 1;
+  return '<h2>Цена по родам · ' + esc(x.planet) + '</h2>' + rows.map(r => '<div class="bar' + (r.done ? ' done' : '') + '"><span class="name">' + plantIcon(r.name) + esc(r.name) +
+    '</span><span class="track"><i style="width:' + Math.max(3, Math.round(r.value / top * 100)) + '%"></i></span><span>' +
+    (r.done ? '✓ собрано' : (r.started ? r.started + '/3 · ' : '') + 'до ' + cr(r.value)) + '</span></div>').join('') +
+    '<div class="dim" style="font-size:12px">' + (x.known ? 'Роды подтверждены сканером.' : 'Возможные роды; точнее после картографирования.') + ' Цена самого дорогого вида рода.</div>';
+}
+
+const safeUrl = u => /^https:\/\/[^"'<>\\]+$/.test(u || '') ? u : '';
+const picture = (url, name) => url ? '<img loading="lazy" referrerpolicy="no-referrer" alt="' + esc(name) + '" src="' + url + '">' : '';
+const CREDIT = '<div class="dim" style="font-size:12px;margin-top:6px">Снимки игроков из каталога <a href="https://canonn.science/" target="_blank" rel="noopener">Canonn</a>. Расцветка у вас может отличаться.</div>';
+let shots = null;
+
+function photosHtml(x) {
+  if (!x || !x.rows.some(r => r.species.some(s => s.photo))) return '';
+  return '<h2>Как выглядят растения · ' + esc(x.planet) + '</h2><div class="shots">' + x.rows.map((r, i) => {
+    const s = r.species.find(y => y.photo);
+    return '<button class="shot" data-row="' + i + '">' + (s ? picture(s.photo, r.name + ' ' + s.name) : '<div class="none">фото нет</div>') +
+      '<span>' + plantIcon(r.name) + ' <b>' + esc(r.name) + '</b><br><span class="dim" style="padding:0">' + (s ? esc(s.name) + ' · ' + cr(s.value) : 'нет снимка') + '</span></span></button>';
+  }).join('') + '</div><div class="dim" style="font-size:12px;margin-top:6px">Нажмите на снимок, чтобы увидеть все виды рода крупно.</div>' + CREDIT;
+}
+
+$('photos').onclick = e => {
+  const tile = e.target.closest('.shot');
+  if (!tile) return;
+  const r = shots.rows[tile.dataset.row];
+  $('viewer').innerHTML = '<div class="row"><b>' + esc(r.name) + '</b><button id="close">Закрыть</button></div>' +
+    r.species.map(s => '<div class="row" style="margin-top:8px"><span>' + esc(s.name) + '</span><span>' + cr(s.value) + '</span></div>' +
+      (picture(s.photo, s.name) || '<div class="dim">фото нет</div>')).join('') + CREDIT;
+  $('viewer').showModal();
+};
+// щелчок по затемнению тоже закрывает окно
+$('viewer').onclick = e => { if (e.target.id === 'close' || e.target === $('viewer')) $('viewer').close(); };
+// снимок не загрузился (нет интернета) — оставляем подпись
+document.addEventListener('error', e => {
+  if (e.target.tagName === 'IMG' && e.target.closest('#photos, #viewer')) e.target.outerHTML = '<div class="dim" style="padding:8px">фото не загрузилось</div>';
+}, true);
+
+// материалы для синтеза и инженеров: русское название и степень редкости в игре (1–4)
+const MATERIAL = { carbon: ['Углерод', 1], phosphorus: ['Фосфор', 1], sulphur: ['Сера', 1], iron: ['Железо', 1], nickel: ['Никель', 1], rhenium: ['Рений', 1], lead: ['Свинец', 1],
+  vanadium: ['Ванадий', 2], chromium: ['Хром', 2], manganese: ['Марганец', 2], zinc: ['Цинк', 2], germanium: ['Германий', 2], arsenic: ['Мышьяк', 2], zirconium: ['Цирконий', 2],
+  niobium: ['Ниобий', 3], molybdenum: ['Молибден', 3], cadmium: ['Кадмий', 3], tin: ['Олово', 3], tungsten: ['Вольфрам', 3], mercury: ['Ртуть', 3], boron: ['Бор', 3],
+  yttrium: ['Иттрий', 4], technetium: ['Технеций', 4], ruthenium: ['Рутений', 4], selenium: ['Селен', 4], tellurium: ['Теллур', 4], polonium: ['Полоний', 4], antimony: ['Сурьма', 4] };
+const percent = n => n.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + '%';
+
+function materialsHtml(d) {
+  const planets = d.bodies.filter(b => b.landable && b.materials && b.materials.length).map(b => ({ name: b.name, here: b.here,
+    list: b.materials.map(([id, share]) => { const m = MATERIAL[String(id).toLowerCase()] || [id, 0]; return { name: m[0], grade: m[1], share }; })
+      .sort((a, c) => c.grade - a.grade || c.share - a.share) }));
+  if (!planets.length) return '';
+  const best = new Map();
+  for (const p of planets) for (const m of p.list) if (m.grade >= 3 && (!best.has(m.name) || best.get(m.name).share < m.share)) best.set(m.name, { ...m, planet: p.name, here: p.here });
+  const mark = m => '<span class="grade" title="редкость ' + m.grade + ' из 4">' + '◆'.repeat(m.grade) + '</span>';
+  const line = (m, right) => '<div class="row"><span>' + esc(m.name) + ' ' + mark(m) + '</span><span>' + right + '</span></div>';
+  return '<h2>Материалы на планетах</h2>' + (best.size ? '<div class="dim">Редкие: где их доля выше всего</div>' +
+    [...best.values()].sort((a, c) => c.grade - a.grade || c.share - a.share).map(m => line(m, esc(m.planet) + (m.here ? ' (вы здесь)' : '') + ' · ' + percent(m.share))).join('') : '') +
+    '<div class="dim" style="margin-top:8px">Все материалы по планетам с посадкой</div>' +
+    planets.map(p => spoiler('material/' + d.system + '/' + p.name, esc(p.name) + (p.here ? ' (вы здесь)' : ''), '<div class="species">' + p.list.map(m => line(m, percent(m.share))).join('') + '</div>', 'plain')).join('') +
+    '<div class="dim" style="font-size:12px;margin-top:6px">Чем больше ромбов, тем реже материал. Процент — его доля на поверхности планеты.</div>';
+}
+
 function render(d) {
+  shots = plants(d);
+  put('photos', photosHtml(shots));
+  put('materials', materialsHtml(d));
+  put('status', statusHtml(d));
+  put('ruler', rulerHtml(d));
+  put('chart', chartHtml(shots));
   $('seek').hidden = !d.seek;
   const seek = d.seek ? seekHtml(d.seek) : '';
   if ($('seek').dataset.html !== seek) { $('seek').innerHTML = seek; $('seek').dataset.html = seek; }
@@ -173,9 +379,10 @@ function render(d) {
     '<div class="row"><span>Биология, образцов: ' + u.samples + '</span><span>' + cr(u.organic) + '</span></div>' +
     u.list.map(o => '<div class="row dim"><span>' + esc(o.title) + ' · ' + esc(o.system) + '</span><span>' + cr(o.value) + '</span></div>').join('') +
     (u.carto + u.organic ? '<div class="dim">При гибели всё это пропадёт.</div>' : '');
-  $('bodiesTitle').textContent = 'Тела системы' + (d.bodies.length ? ' (' + d.bodies.length + ')' : '');
+  const base = d.bodies.filter(b => b.base).length;
+  $('bodiesTitle').textContent = 'Тела системы' + (d.bodies.length ? ' (' + d.bodies.length + (base ? ', по базе: ' + base : '') + ')' : '');
   const order = [...d.targets.map(id => d.bodies.find(b => b.id === id)), ...d.bodies.filter(b => !d.targets.includes(b.id))].filter(Boolean);
-  const html = order.map(b => bodyHtml(b, d.targets.includes(b.id))).join('') || '<div class="dim">Пока ничего не просканировано.</div>';
+  const html = order.map(b => bodyHtml(b, d.targets.includes(b.id), !!d.seek)).join('') || '<div class="dim">Пока ничего не просканировано.</div>';
   if ($('bodies').dataset.html !== html) { $('bodies').innerHTML = html; $('bodies').dataset.html = html; }
   window.prefs = d.settings;
 }
@@ -193,7 +400,7 @@ $('route').onclick = async e => {
   b.textContent = 'Скопировано';
   setTimeout(() => { b.textContent = b.dataset.name; }, 1200);
 };
-$('bodies').addEventListener('toggle', e => { const k = e.target.dataset.key; if (k) e.target.open ? open.add(k) : open.delete(k); }, true);
+for (const id of ['bodies', 'seek', 'materials']) $(id).addEventListener('toggle', e => { const k = e.target.dataset.key; if (k) e.target.open ? open.add(k) : open.delete(k); }, true);
 tick();
 </script>
 <script src="/codex-ui.js"></script>

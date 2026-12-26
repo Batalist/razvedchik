@@ -277,4 +277,4 @@ const stamp = dir => {
 
 const visited = id => systems.has(String(id));
 const visitedName = name => byName.has(String(name).toLowerCase());
-module.exports = { handle, galaxy, system, mark, stamp, nameOf, importMarks, allMarks, visited, visitedName };
+module.exports = { fromSpansh, handle, galaxy, system, mark, stamp, nameOf, importMarks, allMarks, visited, visitedName };

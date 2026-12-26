@@ -9,10 +9,14 @@ const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'
 const URL0 = 'http://127.0.0.1:' + (process.env.PORT || 8766);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+// снимки игроков в картинки справки не попадают, а пока грузятся, ещё и сдвигают страницу
+const HIDE = "document.querySelector('#photos').style.display='none';";
 // [имя файла, вкладка, что сделать перед снимком, CSS-селектор первого и последнего блока в кадре]
 const SHOTS = [
   ['start', 'Разведка', '', 'header', '#verdict'],
-  ['scout', 'Разведка', '', '#verdict', '#route'],
+  ['scout', 'Разведка', '', '#ruler', '#chart'],
+  ['seek', 'Разведка', HIDE, '#seek', '#seek'],
+  ['materials', 'Разведка', HIDE + "document.querySelector('#materials summary')?.click()", '#materials', '#materials'],
   ['bodies', 'Разведка', '', '#bodiesTitle', '#bodies'],
   ['codex', 'Кодекс', '', '#codex', '#codex'],
   ['map', 'Карта', '', '#map', '#map'],
