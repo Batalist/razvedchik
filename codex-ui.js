@@ -29,7 +29,7 @@
     '<div class="pick"><input type="search" id="cxSystem" list="cxSystems" placeholder="Система, где я был"><datalist id="cxSystems"></datalist>' +
     '<button id="cxHere">Текущая</button></div>' +
     '<div class="chips" id="cxSort"></div>' +
-    '<div class="row"><span class="dim" id="cxInfo"></span><button id="cxUpdate">Обновить базу</button></div></section><div id="cxList"></div>';
+    '<div class="row"><span class="dim" id="cxInfo"></span><button id="cxUpdate">Обновить базу</button></div></section><div id="cxWarn" role="status"></div><div id="cxList"></div>';
 
   const chips = (id, items, value) => { $(id).innerHTML = Object.entries(items).map(([k, v]) => '<button data-k="' + k + '"' + (k === value ? ' class="on"' : '') + '>' + v + '</button>').join(''); };
   const safe = url => /^https:\/\//.test(url || '') ? esc(url) : '';
@@ -40,7 +40,8 @@
   }
 
   function draw() {
-    chips('cxTabs', TABS, tab);
+    const cat = data?.catalog || {};
+    chips('cxTabs', cat.error ? { ...TABS, poi: TABS.poi + ' (!)' } : TABS, tab);
     chips('cxFilter', tab === 'poi' ? { all: 'Все', found: 'Где я был', missing: 'Не был' } : { all: 'Все', found: 'Открыто мной', missing: 'Ещё не открыто' }, filter);
     const order = orders[tab] || 'name';
     chips('cxSort', { name: 'По названию', distance: 'По расстоянию' }, order);
@@ -98,7 +99,17 @@
         data.entries.filter(e => e.group === k && e.systems.some(there)).length]).filter(x => x[1]);
       $('cxInfo').textContent = counts.length ? counts.map(x => x[0] + ': ' + x[1]).join(' · ') : 'В этой системе записей нет.';
     }
-    $('cxList').innerHTML = html || '<p class="dim">' + (data.busy ? 'База скачивается...' : 'Ничего не найдено.') + '</p>';
+    let warn = '';
+    if (tab === 'poi' && cat.error) {
+      const at = cat.retryAt ? new Date(cat.retryAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '';
+      warn = '<section class="card warn"><b>Каталог интересных мест не загрузился</b><div>Причина: ' + esc(cat.error) + '.</div>' +
+        '<div>' + (data.places.length ? 'Показаны места, загруженные ранее.' : 'Остальные разделы «Кодекса» это не затрагивает.') + '</div>' +
+        '<div class="dim">' + (cat.loading ? 'Пробую ещё раз...' : at ? 'Программа сама повторит попытку в ' + at + '.' : '') + '</div>' +
+        '<button id="cxRetry"' + (cat.loading ? ' disabled' : '') + '>Повторить сейчас</button></section>';
+    }
+    $('cxWarn').innerHTML = warn;
+    const empty = data.busy ? 'База скачивается...' : tab === 'poi' && cat.loading ? 'Загружаю каталог мест...' : tab === 'poi' && cat.error && !data.places.length ? '' : 'Ничего не найдено.';
+    $('cxList').innerHTML = html || (empty ? '<p class="dim">' + empty + '</p>' : '');
     if (current) showDetail(current);
   }
 
@@ -178,6 +189,7 @@
     if (t.closest('#cxTabs button')) { tab = t.dataset.k; filter = 'all'; query = ''; $('cxSearch').value = ''; shown = 40; current = ''; return draw(); }
     if (t.closest('#cxFilter button')) { filter = t.dataset.k; shown = 40; return draw(); }
     if (t.id === 'cxMore') { shown += 40; return draw(); }
+    if (t.id === 'cxRetry') { await fetch('/codex/places', { method: 'POST' }); return load(); }
     if (t.id === 'cxUpdate') { await fetch('/codex/update', { method: 'POST' }); return load(); }
     const family = t.closest('.family');
     if (family) { const k = tab + family.dataset.f; openFamilies.has(k) ? openFamilies.delete(k) : openFamilies.add(k); return draw(); }

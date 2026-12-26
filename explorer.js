@@ -80,6 +80,7 @@ const server = http.createServer((req, res) => {
   if (req.method === 'POST' && url.pathname.startsWith('/codex/')) {
     if (!origins.includes(req.headers.origin)) return send(res, 403, 'text/plain', 'нет');
     if (url.pathname === '/codex/update') { req.resume(); codex.update(); return json(res, {}); }
+    if (url.pathname === '/codex/places') { req.resume(); codex.updatePlaces(); return json(res, {}); }
     let body = '';
     req.on('data', d => { body += d; if (body.length > 2000) req.destroy(); });
     req.on('end', async () => {
@@ -259,7 +260,7 @@ server.on('error', err => {
 });
 server.listen(PORT, '127.0.0.1', () => {
   if (config.speaker) voice.start();
-  if (!codex.ready()) codex.update();
+  codex.start();
   console.log('Разведчик: ' + origins[0]);
   if (process.argv.includes('--open')) openWindow();
 });

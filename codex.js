@@ -111,22 +111,66 @@ async function update() {
     }
     wiki = next; save('wiki', wiki);
 
+    updated = new Date().toISOString().slice(0, 10); save('updated', updated);
     status = 'Скачиваю каталог интересных мест...';
-    const places = await fetchJson('https://edastro.com/gec/json/all');
-    poi = places.filter(p => p.name && Array.isArray(p.coordinates)).map(p => ({ id: p.id, name: p.name, type: p.type, region: p.region,
+    version++;
+    await updatePlaces();
+    status = '';
+  } catch (err) {
+    console.error('Кодекс:', err.message);
+    status = 'Не удалось скачать справочники: ' + reason(err) + '. Остались прежние данные.';
+  }
+  version++;
+  busy = false;
+}
+
+// понятная причина сбоя вместо технического текста ошибки
+const reason = err => err.name === 'SyntaxError' ? 'сайт прислал ответ, который не удаётся прочитать' :
+  err.name === 'TimeoutError' ? 'сайт слишком долго не отвечает' :
+  err.name === 'TypeError' ? 'нет связи с сайтом, проверьте интернет' :
+  /^ответ \d+$/.test(err.message) ? 'сайт ответил ошибкой ' + err.message.slice(6) : 'сайт прислал неподходящие данные';
+
+// каталог мест грузится отдельно: при сбое повторяем сами, всё реже
+const RETRY = [1, 5, 30, 60];           // минуты
+let placesError = '', placesLoading = null, attempts = 0, retryAt = 0, retryTimer = null;
+
+function updatePlaces() {
+  placesLoading ||= loadPlaces().finally(() => { placesLoading = null; version++; });
+  version++;
+  return placesLoading;
+}
+
+async function loadPlaces() {
+  clearTimeout(retryTimer);
+  retryAt = 0;
+  try {
+    const list = await fetchJson('https://edastro.com/gec/json/all');
+    const next = list.filter(p => p.name && Array.isArray(p.coordinates)).map(p => ({ id: p.id, name: p.name, type: p.type, region: p.region,
       system: p.galMapSearch, coords: p.coordinates.map(Number), summary: plain(p.summary),
       text: String(p.descriptionMardown || '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
         .replace(/<[^>]+>/g, ' ').replace(/[*#>`_]/g, '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim(),
       image: p.mainImage || (/!\[[^\]]*\]\((https:\/\/[^\s)]+)/.exec(p.descriptionMardown || '') || [])[1] || '',
       url: p.poiUrl || '' }));
+    if (!next.length) throw new Error('пустой каталог');
+    poi = next;
     save('poi', poi);
-    updated = new Date().toISOString().slice(0, 10); save('updated', updated);
-    status = '';
+    placesError = ''; attempts = 0;
   } catch (err) {
-    status = 'Не удалось скачать: ' + err.message + '. Остались прежние данные.';
+    console.error('Каталог интересных мест:', err.message);
+    placesError = reason(err);
+    const delay = RETRY[Math.min(attempts++, RETRY.length - 1)] * 60000;
+    retryAt = Date.now() + delay;
+    retryTimer = setTimeout(updatePlaces, delay);
+    retryTimer.unref();
   }
-  version++;
-  busy = false;
+}
+
+const placesState = () => ({ error: placesError, loading: !!placesLoading, retryAt });
+
+// при запуске докачиваем то, чего ещё нет
+function start() {
+  if (!ref) update();
+  else if (!poi.length) updatePlaces();
 }
 
 /* ---------- выдача ---------- */
@@ -199,7 +243,7 @@ function closest(systems) {
 }
 
 function index() {
-  return { version, updated, status, busy, system: state.here.system,
+  return { version, updated, status, busy, catalog: placesState(), system: state.here.system,
     entries: entries().map(e => ({ ...e, ...closest(e.systems) })),
     places: poi.map(p => ({ id: p.id, name: p.name, type: p.type, region: p.region, system: p.system, summary: p.summary,
       distance: distance(p.coords, state.here.pos), visited: visited.has(p.system) })) };
@@ -272,7 +316,6 @@ async function translate(id) {
   }
 }
 
-const ready = () => !!ref;
 const stamp = () => ({ version, status, updated, system: state.here.system });
 const places = () => poi;
-module.exports = { places, handle, update, index, detail, translate, ready, stamp };
+module.exports = { places, handle, start, update, updatePlaces, index, detail, translate, stamp };
