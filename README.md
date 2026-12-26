@@ -118,6 +118,13 @@
 
 Программа бесплатна. Если она помогает в полётах, [поддержите развитие](https://donate.stream/donate_6351290ed092e).
 
+## Автор и связь
+
+Разработчик: Malina Dmitry — [@Batalist на GitHub](https://github.com/Batalist).
+
+- Ошибки, идеи и вопросы: [Issues](https://github.com/Batalist/razvedchik/issues).
+- Разрешение на коммерческое использование: создайте обращение там же. Оно будет видно всем, поэтому не указывайте в нём личные данные.
+
 ## Лицензия
 
 © 2026 Malina Dmitry. [PolyForm Noncommercial 1.0.0](LICENSE): свободно для некоммерческого использования, продавать и зарабатывать на программе нельзя. Краткое пояснение — в файле [LICENSE_NOTICE](LICENSE_NOTICE.md).
