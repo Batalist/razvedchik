@@ -2,7 +2,7 @@
 
 Помощник исследователя для Elite Dangerous Odyssey: разведка, кодекс, карты, сканер окрестностей и ИИ-штурман. Программа только читает файлы игры и ничего в ней не нажимает.
 
-![Расстояния в системе и цены по родам растений](help/scout.png)
+![Вкладка «Разведка»: состояние, расстояния и цены по родам растений](help/start.png)
 
 ## Оглавление
 
@@ -35,13 +35,7 @@
 
 <table>
 <tr>
-<td width="50%" valign="top" align="center"><a href="help/start.png"><img src="help/start.png" alt="Главное окно и совет по системе" width="100%"></a><br><sub>Главное окно и совет по системе</sub></td>
-<td width="50%" valign="top" align="center"><a href="help/scout.png"><img src="help/scout.png" alt="Расстояния от точки входа и цены по родам" width="100%"></a><br><sub>Расстояния от точки входа и цены по родам</sub></td>
-</tr>
-</table>
-
-<table>
-<tr>
+<td width="50%" valign="top" align="center"><a href="help/start.png"><img src="help/start.png" alt="Обзор системы: состояние, расстояния и цены по родам" width="100%"></a><br><sub>Обзор системы: состояние, расстояния и цены по родам</sub></td>
 <td width="50%" valign="top" align="center"><a href="help/seek.png"><img src="help/seek.png" alt="Что искать на планете и порядок сбора" width="100%"></a><br><sub>Что искать на планете и порядок сбора</sub></td>
 </tr>
 </table>

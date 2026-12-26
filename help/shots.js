@@ -13,8 +13,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const HIDE = "document.querySelector('#photos').style.display='none';";
 // [имя файла, вкладка, что сделать перед снимком, CSS-селектор первого и последнего блока в кадре]
 const SHOTS = [
-  ['start', 'Разведка', '', 'header', '#verdict'],
-  ['scout', 'Разведка', '', '#ruler', '#chart'],
+  ['start', 'Разведка', '', 'header', '#chart'],
   ['seek', 'Разведка', HIDE, '#seek', '#seek'],
   ['materials', 'Разведка', HIDE + "document.querySelector('#materials summary')?.click()", '#materials', '#materials'],
   ['bodies', 'Разведка', '', '#bodiesTitle', '#bodies'],
