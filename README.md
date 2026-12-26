@@ -108,7 +108,7 @@
 
 ### Куда сообщить об ошибке или предложить идею?
 
-Создайте обращение на вкладке [Issues](https://github.com/Batalist/razvedchik/issues). Не прикладывайте ключ GigaChat.
+Создайте обращение на вкладке [Issues](https://github.com/Batalist/razvedchik/issues). Не прикладывайте ключ GigaChat. Правила описаны в файле [CONTRIBUTING](CONTRIBUTING.md).
 
 ## Что уходит из компьютера
 
