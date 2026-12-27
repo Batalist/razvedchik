@@ -6,11 +6,13 @@
 const fs = require('fs'), path = require('path');
 
 const FILE = path.join(__dirname, 'settings.json');
-// true/false — переключатель; [значение, минимум, максимум] — число
+// true/false — переключатель; [значение, минимум, максимум] — число; строка — цвет #rrggbb
 const SPEC = {
   voice: true, speaker: [5, 0, 5], rate: [1, 0.5, 1.5], volume: [100, 0, 100],
-  sayBio: true, sayScan: true, sayFuel: true, sayHull: true, sayDanger: true, saySignals: true,
+  sayBio: true, sayScan: true, sayFuel: true, sayHull: true, sayDanger: true, saySignals: true, sayPlace: true,
   overlay: true, overlaySize: [17, 12, 30], overlayOpacity: [70, 0, 100], overlayReset: [0, 0, 1e9],
+  targetPlate: true, sayTarget: true,
+  targetColor: '#ffffff', targetPoiColor: '#4d8dff', targetBg: '#000000', targetOpacity: [70, 0, 100],
   minPlanet: [500000, 0, 1e9], minBio: [7000000, 0, 1e9],
   autoFuel: [30, 0, 80], farJumps: [3, 1, 50],
   tips: true, tipDelay: [120, 0, 2000],
@@ -24,6 +26,7 @@ function apply(data) {
   for (const [k, spec] of Object.entries(SPEC)) {
     const v = data[k];
     if (Array.isArray(spec)) { if (Number.isFinite(v)) values[k] = Math.max(spec[1], Math.min(spec[2], v)); }
+    else if (typeof spec === 'string') { if (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) values[k] = v; }
     else if (typeof v === 'boolean') values[k] = v;
   }
 }

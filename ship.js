@@ -51,6 +51,7 @@ function handle(e) {
       jump: e.MaxJumpRange || 0, cargoCapacity: e.CargoCapacity || 0, fuelCapacity: (e.FuelCapacity || {}).Main || 0,
       reserve: (e.FuelCapacity || {}).Reserve || 0, mass: e.UnladenMass || 0, hullValue: e.HullValue || 0, modulesValue: e.ModulesValue || 0,
       rebuy: e.Rebuy || 0, time: e.timestamp, modules: e.Modules.map(m => ({ ...m, Item: String(m.Item).toLowerCase() })) };
+    Object.defineProperty(ship, 'raw', { value: e });          // исходная запись для выгрузки, в окно не передаётся
     fleet.set(ship.id, ship);
     return;
   }
@@ -95,4 +96,10 @@ function view(here, modulesFile, id) {
   return { ship, current: true, fleet: list, power: energy, live: !!s, fuel: s && s.Fuel ? s.Fuel.FuelMain : fuel, cargo: s && s.Cargo != null ? s.Cargo : cargo };
 }
 
-module.exports = { handle, view };
+// SLEF — общий формат обмена сборками: запись Loadout как есть
+function slef(id) {
+  const s = id == null || id === '' ? ship : fleet.get(Number(id));
+  return s && s.raw ? [{ header: { appName: 'Razvedchik', appVersion: '1.3.1' }, data: s.raw }] : null;
+}
+
+module.exports = { handle, view, slef };

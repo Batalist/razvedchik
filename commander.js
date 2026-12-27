@@ -111,4 +111,4 @@ function view(first) {
   };
 }
 
-module.exports = { handle, view };
+module.exports = { handle, view, id: () => fid };

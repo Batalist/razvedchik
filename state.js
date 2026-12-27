@@ -18,7 +18,28 @@ let sample = null;                // { address, bodyId, genus, species, points: 
 let settings = { minPlanet: 500000, minBio: 7000000 };
 
 // kind — раздел озвучки, который можно выключить в настройках
-const say = (text, live, kind) => { if (live && text && settings['say' + kind] !== false) { said.push({ seq: ++seq, text }); if (said.length > 50) said.shift(); } };
+const speak = text => { said.push({ seq: ++seq, text }); if (said.length > 50) said.shift(); };
+let held = null;                  // фразы, которые ждут рассказа об интересном месте
+const say = (text, live, kind) => {
+  if (!live || !text || settings['say' + kind] === false) return;
+  if (held && kind !== 'Danger' && kind !== 'Hull') held.queue.push(text);   // опасность не ждёт
+  else speak(text);
+};
+// первой прозвучит фраза из story, всё сказанное за это время — следом; если она не готова за ms, говорится spare
+function first(story, spare, ms = 8000) {
+  if (settings.sayPlace === false) return;
+  if (held) held.done();
+  const wait = held = { queue: [] };
+  wait.done = text => {
+    if (held !== wait) return;
+    held = null;
+    clearTimeout(timer);
+    speak(text || spare);
+    wait.queue.forEach(speak);
+  };
+  const timer = setTimeout(wait.done, ms);
+  story.then(wait.done, () => wait.done());
+}
 const latin = s => String(s || '').trim().split(/\s+/).pop();
 const plural = (n, one, few, many) => !Number.isInteger(n) ? few : n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
 const money = n => {
@@ -361,7 +382,7 @@ const localStar = () => {
 };
 
 module.exports = {
-  handle, tick, view, here, say, scoopable, localStar,
+  handle, tick, view, here, say, first, scoopable, localStar,
   setSettings: s => Object.assign(settings, s),
   since: after => ({ seq, say: after < 0 ? [] : said.filter(x => x.seq > after).map(x => x.text) }),
   lines: () => {

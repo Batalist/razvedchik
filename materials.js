@@ -5,6 +5,10 @@
 // Запас инженерных материалов и доступ к инженерам по записям игры, список того, чего не хватает для доработок.
 const { PLANS, MATERIALS } = require('./engineering-data.js');
 const { describe } = require('./ship-names.js');
+const CATEGORY = require('./materials-table.js');
+
+const names = new Map();          // название материала из игры на языке командира
+const named = list => { for (const m of list || []) if (m.Name_Localised) names.set(code(m.Name), m.Name_Localised); };
 
 const stock = new Map();          // внутреннее название материала -> сколько есть
 const engineers = new Map();      // имя инженера -> { progress, rank }
@@ -18,8 +22,9 @@ function handle(e) {
     case 'Materials':
       stock.clear(); known = true;
       for (const m of [...(e.Raw || []), ...(e.Manufactured || []), ...(e.Encoded || [])]) add(m.Name, m.Count);
+      named([...(e.Raw || []), ...(e.Manufactured || []), ...(e.Encoded || [])]);
       break;
-    case 'MaterialCollected': add(e.Name, e.Count); break;
+    case 'MaterialCollected': add(e.Name, e.Count); named([e]); break;
     case 'MaterialDiscarded': add(e.Name, -e.Count); break;
     case 'MaterialTrade':
       add((e.Paid || {}).Material, -(e.Paid || {}).Quantity);
@@ -67,9 +72,41 @@ function shopping(ship, plan, target) {
   }
   const materials = [...need].map(([mat, n]) => {
     const [ru, en, kind, rarity] = MATERIALS[mat] || [mat, mat, '', 1], have = stock.get(mat) || 0;
-    return { name: ru || en, english: en, kind: (KIND[kind] || [''])[0], where: (KIND[kind] || ['', ''])[1], rarity, need: n, have, missing: Math.max(0, n - have) };
+    return { code: mat, type: kind, name: ru || en, english: en, kind: (KIND[kind] || [''])[0], where: (KIND[kind] || ['', ''])[1], rarity, need: n, have, missing: Math.max(0, n - have) };
   }).sort((a, b) => (b.missing > 0) - (a.missing > 0) || a.kind.localeCompare(b.kind) || b.rarity - a.rarity);
+  trade(materials, need);
   return { target, known, modules: [...modules.values()], materials };
+}
+
+const gcd = (a, b) => b ? gcd(b, a % b) : a;
+// курс торговца: ступень вверх — шесть за один, вниз — один за три, другая категория — ещё в шесть раз дороже
+function rate(from, to) {
+  const d = to[1] - from[1];
+  const give = Math.pow(6, Math.max(0, d)) * (from[0] === to[0] ? 1 : 6), get = Math.pow(3, Math.max(0, -d));
+  const k = gcd(give, get);
+  return [give / k, get / k];
+}
+// чем добрать недостающее из излишков: сначала самый выгодный курс; то, что нужно самим доработкам, не отдаётся
+function trade(materials, need) {
+  const free = new Map();
+  for (const [k, have] of stock) if (CATEGORY[k] && have > (need.get(k) || 0)) free.set(k, have - (need.get(k) || 0));
+  for (const m of materials.filter(x => x.missing)) {
+    const to = CATEGORY[m.code];
+    if (!to) continue;
+    let left = m.missing;
+    const donors = [...free.keys()].filter(k => CATEGORY[k][2] === to[2]).map(k => ({ k, r: rate(CATEGORY[k], to) }))
+      .sort((a, b) => a.r[0] / a.r[1] - b.r[0] / b.r[1] || free.get(b.k) - free.get(a.k));
+    m.trade = [];
+    for (const { k, r: [give, get] } of donors) {
+      const times = Math.min(Math.ceil(left / get), Math.floor(free.get(k) / give));
+      if (times < 1) continue;
+      free.set(k, free.get(k) - times * give);
+      m.trade.push({ from: names.get(k) || (MATERIALS[k] || [])[0] || k, pay: times * give, get: times * get });
+      left -= times * get;
+      if (left <= 0 || m.trade.length === 3) break;
+    }
+    m.rest = Math.max(0, left);
+  }
 }
 
 module.exports = { handle, shopping };

@@ -13,11 +13,13 @@
   const check = (k, text) => '<label><input type="checkbox" data-s="' + k + '"> ' + text + '</label>';
   const range = (k, text, min, max, step, unit) => '<label class="srow"><span>' + text + '</span><input type="range" data-s="' + k + '" min="' + min + '" max="' + max + '" step="' + step + '"><output data-o="' + k + '" data-unit="' + unit + '"></output></label>';
   const number = (k, text, min, max, step, scale, unit) => '<label>' + text + ' <input type="number" data-s="' + k + '" data-scale="' + scale + '" min="' + min + '" max="' + max + '" step="' + step + '"> ' + unit + '</label>';
+  const color = (k, text) => '<label class="srow"><span>' + text + '</span><input type="color" data-s="' + k + '"></label>';
   const card = (title, html) => '<section class="card"><h2>' + title + '</h2>' + html + '</section>';
 
   box.innerHTML = `<style>
     #settings .srow{display:grid;grid-template-columns:150px 1fr 64px;gap:8px;align-items:center}
     #settings input[type=range]{width:100%;accent-color:var(--accent)}
+    #settings input[type=color]{width:64px;height:30px;padding:2px;background:var(--bg);border:1px solid var(--line);border-radius:6px;cursor:pointer}
     #settings output{text-align:right;font-variant-numeric:tabular-nums}
     #settings .sbtn{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
     #sstate{min-height:20px;margin-top:8px}
@@ -28,15 +30,23 @@
     #settings .look[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent),0 0 18px rgba(255,154,46,.35)}
     #gkey{flex:1;min-width:200px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 10px;font:inherit}
     #settings select[data-s]{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font:inherit}
+    #obsurl{flex:1 1 100%;min-width:0;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font:inherit}
     #gmodel{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font:inherit;max-width:100%}
   </style>` +
     card('Голос', check('voice', 'Голосовые подсказки') + '<label class="srow"><span>Голос</span><select data-s="speaker"><option value="5">Ксения, вариант 2</option><option value="4">Ксения</option><option value="3">Бая</option><option value="1">Айдар (мужской)</option><option value="2">Евгений (мужской)</option><option value="0">Голос Windows</option></select></label><div id="vstate" class="dim"></div>' + range('volume', 'Громкость', 0, 100, 5, '%') + range('rate', 'Скорость речи', 0.5, 1.5, 0.1, '') +
-      '<div class="dim" style="margin-top:8px">Что озвучивать:</div>' + check('sayBio', 'Сбор образцов: замеры, дистанция, готовый образец') + check('sayScan', 'Сканирование: что стоит посетить и где жизнь') +
+      '<div class="dim" style="margin-top:8px">Что озвучивать:</div>' + check('sayPlace', 'Интересное место при входе в систему (говорится первым)') + check('sayBio', 'Сбор образцов: замеры, дистанция, готовый образец') + check('sayScan', 'Сканирование: что стоит посетить и где жизнь') +
       check('sayFuel', 'Топливо и заправка') + check('sayHull', 'Повреждения корпуса') +
       check('sayDanger', 'Опасность: перегрев, атака, перехват, щит') + check('saySignals', 'Редкие сигналы в системе') +
       '<div class="sbtn"><button data-act="test">Проверить голос</button></div><div class="dim">Голос звучит, только пока работает плашка.</div>') +
     card('Плашка поверх игры', check('overlay', 'Показывать плашку') + range('overlaySize', 'Размер текста', 12, 30, 1, ' пт') + range('overlayOpacity', 'Плотность фона', 0, 100, 5, '%') +
       '<div class="sbtn"><button data-act="overlay">Запустить плашку</button><button data-act="place">Вернуть на место</button></div><div class="dim">Переместить плашку мышью можно через значок «Разведчика» рядом с часами.</div>') +
+    card('Плашка цели', check('targetPlate', 'Показывать сведения о захваченной цели') + check('sayTarget', 'Озвучивать интересное о цели') +
+      color('targetColor', 'Цвет букв') + color('targetPoiColor', 'Интересное место') + color('targetBg', 'Цвет фона') + range('targetOpacity', 'Плотность фона', 0, 100, 5, '%') +
+      '<div class="dim">Плашка стоит в правой части экрана. Плотность 0 % — фон полностью прозрачный. Цвета и плотность действуют и в OBS.</div>' +
+      '<div class="dim">Корабль в прицеле или выбранная система, планета, станция. Интересное ищет ИИ-штурман в вики и EDSM, нужен ключ GigaChat. Одно и то же озвучивается при первом наведении, следующие три раза нет. Имена пилотов в ИИ не отправляются.</div>') +
+    card('Трансляция в OBS', '<div class="dim">Добавьте в OBS источник «Браузер» поверх захвата игры: ширина 520, высота 700, адрес ниже. Фон прозрачный. Текст и плотность фона берутся из настроек плашки.</div>' +
+      '<div class="sbtn"><input type="text" id="obsurl" readonly aria-label="Адрес страницы для OBS" value="' + location.origin + '/obs"><button data-act="obscopy">Скопировать адрес</button></div>' +
+      '<div class="dim">Голос звучит из плашки: не закрывайте её, в OBS он идёт через «Звук рабочего стола».</div>') +
     card('Советы по планетам', number('minPlanet', 'Советовать картографию от', 0, 1000, 0.1, 1e6, 'млн кр') + number('minBio', 'Советовать биологию от', 0, 1000, 1, 1e6, 'млн кр') +
       '<p class="dim">Суммы — оценка по формулам сообщества, прогноз биологии — вероятные виды, а не гарантия.</p>') +
     card('Сканер и штурман', range('scanRadius', 'Радиус сканера', 0, 200, 5, ' св. лет') + check('sayRadar', 'Рассказывать о находках после прыжка') +
@@ -71,6 +81,7 @@
     for (const input of $$('[data-s]')) {
       const k = input.dataset.s;
       if (input.type === 'checkbox') input.checked = values[k];
+      else if (input.type === 'color') input.value = values[k];
       else input.value = values[k] / (Number(input.dataset.scale) || 1);
       show(k, values[k]);
     }
@@ -144,7 +155,7 @@
     if (e.target.id === 'gmodel') { try { gshow(await post('/gigachat/model', { model: e.target.value })); } catch { note('Не удалось сохранить.'); } return; }
     const k = e.target.dataset.s;
     if (!k) return;
-    const value = e.target.type === 'checkbox' ? e.target.checked : Number(e.target.value) * (Number(e.target.dataset.scale) || 1);
+    const value = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'color' ? e.target.value : Number(e.target.value) * (Number(e.target.dataset.scale) || 1);
     try { fill(await post('/settings', { [k]: value })); note('Сохранено.'); } catch { note('Не удалось сохранить: программа не отвечает.'); }
   });
   box.addEventListener('click', async e => {
@@ -158,9 +169,10 @@
     try {
       if (act === 'export') await save();
       if (act === 'import') document.getElementById('sfile').click();
+      if (act === 'obscopy') { const f = document.getElementById('obsurl'); f.select(); await navigator.clipboard.writeText(f.value).catch(() => document.execCommand('copy')); note('Адрес скопирован.'); }
       if (act === 'test') { await post('/settings/test'); note(window.prefs && !window.prefs.voice ? 'Голос выключен.' : 'Проверочная фраза отправлена в плашку.'); }
       if (act === 'overlay') { fill(await post('/settings', { overlay: true })); await post('/settings/overlay'); note('Плашка запущена.'); }
-      if (act === 'place') { fill(await post('/settings', { overlayReset: (window.prefs.overlayReset || 0) + 1 })); note('Плашка вернётся в левую часть экрана.'); }
+      if (act === 'place') { fill(await post('/settings', { overlayReset: (window.prefs.overlayReset || 0) + 1 })); note('Плашки вернутся на свои места: основная слева, плашка цели справа.'); }
       if (act === 'update') { await fetch('/codex/update', { method: 'POST' }); note('Обновление запущено.'); setTimeout(info, 500); }
       if (act === 'mapreset') { for (const k of ['mapLayers', 'mapScope', 'mapView']) localStorage.removeItem(k); note('Вид карты сброшен.'); location.hash = ''; setTimeout(() => location.reload(), 600); }
       if (act === 'reset' && confirm('Вернуть все настройки по умолчанию?')) { fill(await post('/settings', { reset: true })); note('Настройки по умолчанию восстановлены.'); }

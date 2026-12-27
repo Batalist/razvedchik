@@ -1,0 +1,96 @@
+<!doctype html>
+<!-- «Разведчик» © 2026 Malina Dmitry
+     SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+     Свободно для некоммерческого использования, см. файл LICENSE. -->
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Разведчик: плашка для OBS</title>
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  body { padding: 8px; font: 17px/1.35 "Segoe UI", system-ui, sans-serif; color: #ff9a2e; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+  body.right { align-items: flex-end; }
+  body.center { align-items: center; text-align: center; }
+  body.bottom { box-sizing: border-box; height: 100vh; justify-content: flex-end; }
+  #target .badge { font-weight: 600; margin-bottom: 4px; }
+  #plate, #target { box-sizing: border-box; max-width: min(460px, 100%); padding: .55em .85em; border-left: 3px solid #ff9a2e; border-radius: 6px; text-shadow: 0 1px 2px #000; overflow-wrap: break-word; }
+  #plate div:first-child { color: #ffd4a3; font-weight: 600; }
+  #target > div:first-child { font-weight: 600; }
+  body.center #target { border-left-width: 0; }
+  #pilot { width: 190px; text-align: center; }
+  #pilot canvas { width: 180px; height: 180px; }
+  #say { display: inline-block; padding: 1px 8px; border-radius: 5px; background: rgba(0,0,0,.75); color: #fff; font-size: 14px; }
+  [hidden] { display: none !important; }
+</style>
+<body>
+  <div id="plate" hidden></div>
+  <div id="target" hidden></div>
+  <div id="pilot" hidden><canvas width="360" height="360"></canvas><div id="say"></div></div>
+<script src="/avatar.js"></script>
+<script>
+'use strict';
+// Только читает: голос и очередь подсказок остаются у плашки на компьютере.
+// Параметры адреса: part=plate, part=target или part=pilot, size=12…60, opacity=0…100, align=right или center, valign=bottom.
+const query = new URLSearchParams(location.search);
+const part = query.get('part');
+const number = (name, min, max) => query.has(name) && Number.isFinite(Number(query.get(name))) ? Math.min(max, Math.max(min, Number(query.get(name)))) : null;
+const size = number('size', 12, 60), opacity = number('opacity', 0, 100);
+if (['right', 'center'].includes(query.get('align'))) document.body.classList.add(query.get('align'));
+if (query.get('valign') === 'bottom') document.body.classList.add('bottom');
+
+const plate = document.getElementById('plate'), target = document.getElementById('target'), pilot = document.getElementById('pilot'), caption = document.getElementById('say');
+const canvas = pilot.querySelector('canvas'), context = canvas.getContext('2d');
+const captions = { speaking: 'Штурман', listening: 'Слушаю…', thinking: 'Думаю…' };
+let mode = '', style = 0;
+
+function fill(box, lines, d, wanted) {
+  const text = lines.join('\n');
+  if (box.dataset.text !== text) {
+    box.dataset.text = text;
+    box.replaceChildren(...lines.map(line => Object.assign(document.createElement('div'), { textContent: line })));
+  }
+  box.style.fontSize = (size ?? d.size) + 'px';
+  box.style.background = 'rgba(0,0,0,' + (opacity ?? d.opacity) / 100 + ')';
+  box.hidden = !lines.length || Boolean(part && part !== wanted);
+}
+
+async function refresh() {
+  try {
+    const d = await (await fetch('/obs/state', { cache: 'no-store', signal: AbortSignal.timeout(4000) })).json();
+    fill(plate, d.lines, d, 'plate');
+    const m = d.mark && d.target.length ? d.mark : null;
+    fill(target, m ? d.target.slice(1) : d.target, d, 'target');
+    target.classList.toggle('poi', Boolean(m));
+    target.querySelector('.badge')?.remove();
+    if (m) {
+      const badge = document.createElement('div');
+      badge.className = 'badge';
+      // U+FE0E: значок рисуется знаком, а не цветной картинкой
+      // U+FE0E: значок рисуется знаком, а не цветной картинкой
+      badge.append(...[m.icon + ' ' + d.target[0], ...m.rows].map(line => Object.assign(document.createElement('div'), { textContent: line.replace(/^(\S) /, '$1\uFE0E ') })));
+      target.prepend(badge);
+      target.hidden = Boolean(part && part !== 'target');
+    }
+    // цвета и прозрачность плашки цели берутся из настроек
+    const st = d.targetStyle || { color: '#ffffff', poi: '#4d8dff', bg: '#000000', opacity: d.opacity }, alpha = (opacity ?? st.opacity) / 100;
+    target.style.background = st.bg + Math.round(alpha * 255).toString(16).padStart(2, '0');
+    target.style.color = m ? st.poi : st.color;
+    target.style.borderLeftColor = alpha ? (m ? st.poi : '#ff9a2e') : 'transparent';
+    style = d.style;
+    mode = d.avatar && (!part || part === 'pilot') && Object.hasOwn(captions, d.talk) ? d.talk : '';
+  } catch {
+    plate.hidden = target.hidden = true; mode = '';          // программа закрыта: в эфире ничего лишнего
+  }
+  pilot.hidden = !mode;
+  if (mode) caption.textContent = captions[mode];
+  setTimeout(refresh, 1000);
+}
+
+(function draw(now) {
+  if (mode) Avatar.paint(context, canvas.width, style, mode, now / 3000);
+  requestAnimationFrame(draw);
+})(0);
+refresh();
+</script>
+</body>
+</html>

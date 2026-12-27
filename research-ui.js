@@ -24,8 +24,8 @@
 
   const style = document.createElement('style');
   style.textContent = `
-    #research .seg{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;margin-top:10px}
-    #research .seg button{flex:1;min-width:0;border:0;background:transparent;color:var(--dim);border-radius:8px;padding:6px 4px;display:flex;justify-content:center;align-items:center;gap:6px;white-space:nowrap;font-size:13px}
+    #research .seg{display:flex;flex-wrap:wrap;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;margin-top:10px}
+    #research .seg button{flex:1 0 auto;border:0;background:transparent;color:var(--dim);border-radius:8px;padding:6px 4px;display:flex;justify-content:center;align-items:center;gap:6px;white-space:nowrap;font-size:13px}
     #research .seg button.on{background:color-mix(in srgb,var(--tone,var(--accent)) 18%,var(--card));color:var(--text);font-weight:600}
     #research .hero{background:radial-gradient(130% 120% at 100% 0,#1f3348 0,var(--card) 62%)}
     #research input.in,#research textarea.in{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;margin-top:8px}

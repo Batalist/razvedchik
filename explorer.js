@@ -9,14 +9,19 @@ const state = require('./state.js');
 const fuel = require('./fuel.js');
 const codex = require('./codex.js');
 const ship = require('./ship.js');
+const { SHIP_DATA } = require('./ship-data.js');
 const engineer = require('./engineer.js');
 const materials = require('./materials.js');
 const diary = require('./diary.js');
 const commander = require('./commander.js');
 const research = require('./research.js');
 const shots = require('./screenshots.js');
+const portrait = require('./portrait.js');
+const stations = require('./stations.js');
+const plan = require('./plan.js');
 const planets = require('./planets.js');
 const galaxy = require('./galaxy.js');
+const target = require('./target.js');
 
 const PORT = Number(process.env.PORT) || 8766;
 const DIR = process.env.ED_JOURNALS || path.join(os.homedir(), 'Saved Games', 'Frontier Developments', 'Elite Dangerous');
@@ -47,7 +52,7 @@ function read(file, live) {
   offsets.set(file, from + end + 1);
   for (const line of buf.toString('utf8', 0, end).split('\n')) {
     let e; try { e = JSON.parse(line); } catch { continue; }
-    try { state.handle(e, live); ship.handle(e); codex.handle(e); galaxy.handle(e); materials.handle(e); diary.handle(e); commander.handle(e); research.handle(e, live); } catch (err) { console.error(e.event, err.message); }
+    try { state.handle(e, live); target.arrival(e, live); ship.handle(e); codex.handle(e); galaxy.handle(e); materials.handle(e); diary.handle(e); commander.handle(e); research.handle(e, live); plan.handle(e, live); target.handle(e, live); } catch (err) { console.error(e.event, err.message); }
   }
 }
 
@@ -55,11 +60,28 @@ function status() {
   try {
     const file = path.join(DIR, 'Status.json');
     const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-    state.tick(data, !!data.Flags || !!data.Flags2 ? Date.now() - fs.statSync(file).mtimeMs < 3600000 : false);
+    const fresh = !!data.Flags || !!data.Flags2 ? Date.now() - fs.statSync(file).mtimeMs < 3600000 : false;
+    state.tick(data, fresh);
+    target.status(data, fresh);
   } catch {}                                        // игра как раз переписывает файл
 }
 
 research.onNews(text => state.say(text, true));
+plan.onNews(text => state.say(text, true));
+// что ещё выменять по плану: считается по нынешнему запасу, поэтому сделанные обмены сразу уходят из списка
+function materialPlan(found, m) {
+  const s = engineer.report(found.ship, found.power, Object.hasOwn(engineer.GOALS, m.goal) ? m.goal : 'all', m.target).shopping;
+  const need = new Set(s.materials.map(x => x.code));
+  return { goal: m.goal, target: m.target, known: s.known, done: m.done.filter(x => need.has(x.code)),
+    list: s.materials.filter(x => x.missing).map(x => ({ name: x.name, type: x.type, missing: x.missing, trade: x.trade || [], rest: x.trade ? x.rest : x.missing })) };
+}
+const traderKinds = p => [...new Set(p.list.filter(x => x.trade.length).map(x => x.type))];
+plan.onTrades(id => {
+  try {
+    const found = shipFor(id), m = found && plan.view(found.ship).materials;
+    return m ? traderKinds(materialPlan(found, m)) : [];
+  } catch { return []; }
+});
 for (const f of journals()) read(f, false);
 status();
 setInterval(() => {
@@ -253,6 +275,66 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  // станции, маршрут и план: в Spansh уходят только координаты и названия модулей, по кнопке
+  if (req.method === 'POST' && ['/stations', '/route', '/plan'].includes(url.pathname)) {
+    if (!origins.includes(req.headers.origin) || !/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 403, 'text/plain', 'нет');
+    const chunks = [];
+    let size = 0;
+    req.on('data', d => { chunks.push(d); size += d.length; if (size > 3000) req.destroy(); });
+    req.on('end', async () => {
+      try {
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) || {};
+        const found = shipFor(body.id), goal = Object.hasOwn(engineer.GOALS, body.goal) ? body.goal : 'all';
+        if (!found) return json(res, { error: 'Данных об оснащении этого корабля нет.' });
+        const items = engineer.report(found.ship, found.power, goal, 5).advice?.items || [];
+        const item = items.find(x => x.title === body.item);
+        if (url.pathname === '/plan') {
+          const target = Math.max(1, Math.min(5, Math.round(Number(body.target)) || 5));
+          if (typeof body.materials === 'boolean') plan.setMaterials(found.ship, body.materials, goal, target);
+          else if (body.drop) plan.remove(found.ship, String(body.drop));
+          else if (item) plan.toggle(found.ship, item, !!body.on);
+          return json(res, {});
+        }
+        if (!state.here.pos) return json(res, { error: 'Пока неизвестно, где вы находитесь. Запустите игру.' });
+        const pad = (SHIP_DATA[found.ship.type] || {}).pad, o = body.opts || {};
+        const opts = { planet: o.planet !== false, permit: o.permit !== false, ls: Number(o.ls) || 0, days: Number(o.days) || 0 };
+        const from = state.here.system;
+        if (url.pathname === '/route') {
+          let { parts, broker, size, materials: mats } = plan.pending(found.ship);
+          if (!size && !mats) {                              // плана нет — берётся всё из советов, кроме лежащего на складе
+            parts = items.flatMap(x => x.buy || (x.unlock ? [x.unlock] : [])).filter(p => plan.warehouse([p.id]).length < p.qty);
+            broker = (items.find(x => x.broker) || {}).broker || null;
+          }
+          const way = { ...await stations.route(parts, state.here.pos, pad, opts, broker, mats ? traderKinds(materialPlan(found, mats)) : []), from };
+          plan.saveRoute(found.ship, way);
+          return json(res, way);
+        }
+        let groups;
+        if (['Raw', 'Manufactured', 'Encoded'].includes(body.trader)) groups = await stations.traders(body.trader, state.here.pos, pad, opts);
+        else if (item && item.broker) groups = await stations.broker(item.broker, state.here.pos, pad, opts);
+        else if (item && item.buy) groups = await stations.buy(item.buy, state.here.pos, pad, opts);
+        else return json(res, { error: 'Этот совет уже не актуален.' });
+        json(res, { groups, from, pad });
+      } catch (err) { console.error('Станции:', err.message); json(res, { error: url.pathname === '/plan' ? 'Не получилось: проверьте файл plan.json.' : 'База станций Spansh сейчас недоступна. Попробуйте чуть позже.' }); }
+    });
+    return;
+  }
+  // портрет командира хранится только на этом компьютере
+  if (req.method === 'POST' && url.pathname === '/portrait') {
+    if (!origins.includes(req.headers.origin) || !/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 403, 'text/plain', 'нет');
+    const chunks = [];
+    let size = 0;
+    req.on('data', d => { chunks.push(d); size += d.length; if (size > 700000) req.destroy(); });
+    req.on('end', () => {
+      try {
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) || {};
+        if (body.remove === true) portrait.remove(commander.id());
+        else if (!portrait.save(commander.id(), body.image)) return send(res, 400, 'text/plain', 'нет');
+        json(res, {});
+      } catch (err) { console.error('Портрет:', err.message); send(res, 400, 'text/plain', 'нет'); }
+    });
+    return;
+  }
   // исследования: вопросы уходят в GigaChat только по действию командира
   if (req.method === 'POST' && url.pathname === '/research') {
     if (!origins.includes(req.headers.origin) || !/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 403, 'text/plain', 'нет');
@@ -295,8 +377,21 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/engineer') {
     const found = shipFor(url.searchParams.get('id')), goal = url.searchParams.get('goal');
     const target = Math.max(1, Math.min(5, Math.round(Number(url.searchParams.get('target')) || 5)));
-    return json(res, found ? engineer.report(found.ship, found.power, Object.hasOwn(engineer.GOALS, goal) ? goal : 'all', target) : { checks: [] });
+    if (!found) return json(res, { checks: [] });
+    const report = engineer.report(found.ship, found.power, Object.hasOwn(engineer.GOALS, goal) ? goal : 'all', target);
+    let mine = null;
+    try {
+      mine = plan.view(found.ship);
+      if (mine.materials) mine.materials = materialPlan(found, mine.materials);
+      for (const x of (report.advice || {}).items || []) {
+        const parts = x.buy || (x.unlock ? [x.unlock] : []);
+        x.stored = plan.warehouse(parts.map(p => p.id));
+        x.planned = parts.length > 0 && mine.items.some(i => i.key === plan.keyOf(parts));
+      }
+    } catch (err) { console.error('План:', err.message); }
+    return json(res, { ...report, plan: mine, workshops: stations.workshops(report.shopping, state.here.pos), from: state.here.system });
   }
+  if (url.pathname === '/slef') return json(res, ship.slef(url.searchParams.get('id')) || { error: 'Записи об этом корабле нет.' });
   if (url.pathname === '/diary') {
     try { return json(res, diary.view(url.searchParams.get('period'))); }
     catch (err) { console.error('Дневник:', err.message); return json(res, { error: 'Файл diary.json повреждён, он не изменён.' }); }
@@ -305,9 +400,15 @@ const server = http.createServer((req, res) => {
     try { const id = url.searchParams.get('id'); return json(res, id ? research.item(id) : research.list()); }
     catch (err) { console.error('Исследования:', err.message); return json(res, { error: 'Файл research.json повреждён, он не изменён.' }); }
   }
-  if (url.pathname === '/commander') return json(res, commander.view(diary.stats('', 'z')));
+  if (url.pathname === '/commander') return json(res, { ...commander.view(diary.stats('', 'z')), portrait: portrait.stamp(commander.id()) });
+  if (url.pathname === '/portrait') {
+    const image = portrait.read(commander.id());
+    if (!image) return send(res, 404, 'text/plain', 'нет');
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' });
+    return res.end(image);
+  }
   if (url.pathname === '/ship') return json(res, ship.view(state.here, path.join(DIR, 'ModulesInfo.json'), url.searchParams.get('id')));
-  if (['/ship-data.js', '/ship-models.js', '/ship3d.js', '/ship-names.js', '/engineer-ui.js', '/ship-ui.js', '/diary-ui.js', '/commander-ui.js', '/research-ui.js', '/menu-ui.js'].includes(url.pathname)) return send(res, 200, 'text/javascript; charset=utf-8', fs.readFileSync(path.join(__dirname, url.pathname.slice(1))));
+  if (['/ship-data.js', '/ship-models.js', '/ship3d.js', '/ship-names.js', '/engineer-ui.js', '/engineer-plan-ui.js', '/ship-ui.js', '/diary-ui.js', '/portrait-ui.js', '/commander-ui.js', '/research-ui.js', '/menu-ui.js', '/hyphen.js'].includes(url.pathname)) return send(res, 200, 'text/javascript; charset=utf-8', fs.readFileSync(path.join(__dirname, url.pathname.slice(1))));
   if (url.pathname === '/codex') return json(res, codex.index());
   if (url.pathname === '/codex/version') return json(res, codex.stamp());
   if (url.pathname === '/codex/entry') return json(res, codex.detail(url.searchParams.get('id') || '') || {});
@@ -318,6 +419,10 @@ const server = http.createServer((req, res) => {
     for (const g of groups) for (const s of g.species) s.photo = codex.photo(g.genus, s.name);
     return json(res, { ...v, warnings: v.warnings.concat(fuel.warnings()), voice: config.voice, route: fuel.view() });
   }
+  // страница для OBS только читает: очередь подсказок и голос остаются у плашки
+  if (url.pathname === '/obs') return send(res, 200, 'text/html', fs.readFileSync(path.join(__dirname, 'obs.html')));
+  if (url.pathname === '/obs/state') return json(res, { lines: state.lines().concat(fuel.warnings(), fuelLine()), size: config.overlaySize, opacity: config.overlayOpacity,
+    avatar: config.avatar, style: config.avatarStyle, talk: scanner.talk().mode, target: target.lines(), mark: target.mark(), targetStyle: { color: config.targetColor, poi: config.targetPoiColor, bg: config.targetBg, opacity: config.targetOpacity } });
   if (url.pathname === '/overlay') {
     const after = Number(url.searchParams.get('after') ?? -1);
     const news = state.since(after);
@@ -329,7 +434,8 @@ const server = http.createServer((req, res) => {
     if (!config.voice) voice.clear();
     return json(res, { seq: news.seq, say, play: voice.take(), lines: state.lines().concat(fuel.warnings(), fuelLine()), voice: config.voice, rate: config.rate, volume: config.volume, cut: false,
       show: config.overlay, size: config.overlaySize, opacity: config.overlayOpacity, reset: config.overlayReset,
-      avatar: config.avatar, style: config.avatarStyle, talk: scanner.talk().mode });
+      avatar: config.avatar, style: config.avatarStyle, talk: scanner.talk().mode,
+      target: target.lines(), mark: target.mark(), targetShow: config.targetPlate, targetStyle: { color: config.targetColor, poi: config.targetPoiColor, bg: config.targetBg, opacity: config.targetOpacity } });
   }
   send(res, 404, 'text/plain', 'нет');
 });

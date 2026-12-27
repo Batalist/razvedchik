@@ -143,6 +143,41 @@ $pilot.Add_MouseLeftButtonDown({
   if ($script:moving) { $pilot.DragMove(); $cfg.pilotLeft = $pilot.Left; $cfg.pilotTop = $pilot.Top; Save-Config }
 })
 $move.Add_Click({ Set-PilotClickThrough (-not $script:moving) })
+# Вторая плашка: сведения о захваченной цели
+# у интересного места буквы плашки синие, название идёт со значком
+[xml]$markXaml = $xaml.OuterXml
+$ns = $markXaml.DocumentElement.NamespaceURI
+$inner = $markXaml.DocumentElement.FirstChild
+$stack = $markXaml.CreateElement('StackPanel', $ns)
+$badge = $markXaml.CreateElement('Border', $ns)
+foreach ($a in @{ Name = 'Badge'; Margin = '0,0,0,4'; Visibility = 'Collapsed' }.GetEnumerator()) { $badge.SetAttribute($a.Key, $a.Value) }
+$head = $markXaml.CreateElement('TextBlock', $ns)
+foreach ($a in @{ Name = 'Head'; Foreground = '#FF4D8DFF'; FontFamily = 'Segoe UI, Segoe UI Symbol'; FontWeight = 'SemiBold'; MaxWidth = '420'; TextWrapping = 'Wrap' }.GetEnumerator()) { $head.SetAttribute($a.Key, $a.Value) }
+[void]$badge.AppendChild($head)
+$body = $inner.FirstChild
+[void]$inner.RemoveChild($body)
+[void]$stack.AppendChild($badge); [void]$stack.AppendChild($body); [void]$inner.AppendChild($stack)
+$mark = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $markXaml))
+$markText = $mark.FindName('Txt'); $markBox = $mark.FindName('Box')
+$markBadge = $mark.FindName('Badge'); $markHead = $mark.FindName('Head')
+$markText.Foreground = [Windows.Media.Brushes]::White
+$mark.Left = if ($cfg.markLeft -ne $null) { [double]$cfg.markLeft } else { [Windows.SystemParameters]::PrimaryScreenWidth - 460 }
+$mark.Top = if ($cfg.markTop -ne $null) { [double]$cfg.markTop } else { 360 }
+$brush = New-Object Windows.Media.BrushConverter
+function Set-MarkClickThrough([bool]$on) {
+  $h = (New-Object Windows.Interop.WindowInteropHelper $mark).Handle
+  $style = [Explorer.Win]::GetWindowLong($h, -20) -bor 0x80000 -bor 0x08000000 -bor 0x80
+  if ($on) { $style = $style -bor 0x20 } else { $style = $style -band (-bnot 0x20) }
+  [void][Explorer.Win]::SetWindowLong($h, -20, $style)
+}
+$mark.Add_SourceInitialized({ Set-MarkClickThrough (-not $script:moving) })
+$mark.Add_MouseLeftButtonDown({
+  if ($script:moving) { $mark.DragMove(); $cfg.markLeft = $mark.Left; $cfg.markTop = $mark.Top; Save-Config }
+})
+$move.Add_Click({
+  Set-MarkClickThrough (-not $script:moving)
+  $markBox.BorderBrush = if ($script:moving) { [Windows.Media.Brushes]::White } else { [Windows.Media.Brushes]::Transparent }
+})
 $script:talk = ''
 $script:avatar = $true
 $script:frame = 0
@@ -200,9 +235,36 @@ $timer.Add_Tick({
     $txt.FontSize = [double]$o.size
     $alpha = [byte][Math]::Round(255 * $o.opacity / 100)
     $box.Background = New-Object Windows.Media.SolidColorBrush ([Windows.Media.Color]::FromArgb($alpha, 0, 0, 0))
+    # плашка цели видна, пока есть цель; при перемещении показывается всегда
+    $markText.Text = if ($o.target.Count) { $o.target -join "`n" } else { 'Плашка цели: перетащите меня' }
+    $markText.FontSize = [double]$o.size
+    $markHead.FontSize = [double]$o.size
+    if ($o.mark -and $o.target.Count) {
+      # название цели переезжает в верхний блок со значком
+      $markHead.Text = (@("$($o.mark.icon) $($o.target[0])") + @($o.mark.rows)) -join "`n"
+      $markText.Text = @($o.target | Select-Object -Skip 1) -join "`n"
+      $markBadge.Visibility = 'Visible'
+    } else { $markBadge.Visibility = 'Collapsed' }
+    $st = if ($o.targetStyle) { $o.targetStyle } else { @{ color = '#ffffff'; poi = '#4d8dff'; bg = '#000000'; opacity = $o.opacity } }
+    $bg = [Windows.Media.ColorConverter]::ConvertFromString($st.bg)
+    $bg.A = [byte][Math]::Round(255 * $st.opacity / 100)
+    $markBox.Background = New-Object Windows.Media.SolidColorBrush $bg
+    $markHead.Foreground = $brush.ConvertFromString($st.poi)
+    $markText.Foreground = if ($o.mark -and $o.target.Count) { $markHead.Foreground } else { $brush.ConvertFromString($st.color) }
+    # без фона буквы отделяет от игры тёмная тень
+    if ($st.opacity -lt 40) {
+      if (-not $markText.Effect) { foreach ($t in $markText, $markHead) { $t.Effect = New-Object Windows.Media.Effects.DropShadowEffect -Property @{ BlurRadius = 4; ShadowDepth = 1; Color = [Windows.Media.Colors]::Black; Opacity = 1 } } }
+    } else { $markText.Effect = $null; $markHead.Effect = $null }
+    $markBox.BorderBrush = if ($script:moving) { [Windows.Media.Brushes]::White } elseif ($o.mark -and $st.opacity -gt 0) { $markHead.Foreground } else { [Windows.Media.Brushes]::Transparent }
+    if ($o.targetShow -and ($o.target.Count -or $script:moving)) {
+      if (-not $mark.IsVisible) { $mark.Show() }
+      $mh = (New-Object Windows.Interop.WindowInteropHelper $mark).Handle
+      [void][Explorer.Win]::SetWindowPos($mh, [IntPtr](-1), 0, 0, 0, 0, 0x13)
+    } elseif ($mark.IsVisible) { $mark.Hide() }
     if ($script:reset -ge 0 -and $o.reset -ne $script:reset) {
       $win.Left = 20; $win.Top = 240; $cfg.left = 20; $cfg.top = 240
-      $pilot.Left = [Windows.SystemParameters]::PrimaryScreenWidth - 210; $pilot.Top = 90; $cfg.pilotLeft = $pilot.Left; $cfg.pilotTop = 90; Save-Config
+      $pilot.Left = [Windows.SystemParameters]::PrimaryScreenWidth - 210; $pilot.Top = 90; $cfg.pilotLeft = $pilot.Left; $cfg.pilotTop = 90
+      $mark.Left = [Windows.SystemParameters]::PrimaryScreenWidth - 460; $mark.Top = 360; $cfg.markLeft = $mark.Left; $cfg.markTop = 360; Save-Config
     }
     $script:reset = $o.reset
     if (-not $o.voice) { Stop-Voice }
@@ -225,4 +287,4 @@ $timer.Add_Tick({
 $timer.Start()
 # Не ShowDialog: скрытие такого окна завершало всю программу вместе с голосом.
 $win.Add_Closed({ [Windows.Threading.Dispatcher]::CurrentDispatcher.InvokeShutdown() })
-try { $win.Show(); [Windows.Threading.Dispatcher]::Run() } finally { $anim.Stop(); $pilot.Close(); $timer.Stop(); $player.Close(); $tray.Visible = $false; $tray.Dispose(); $speech.Dispose() }
+try { $win.Show(); [Windows.Threading.Dispatcher]::Run() } finally { $anim.Stop(); $pilot.Close(); $mark.Close(); $timer.Stop(); $player.Close(); $tray.Visible = $false; $tray.Dispose(); $speech.Dispose() }

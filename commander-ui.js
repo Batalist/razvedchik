@@ -9,6 +9,9 @@
   records.append(...diary.childNodes);
   parts.className = 's3d'; parts.style.margin = '10px 0 0';
   parts.innerHTML = '<button data-part="records">Записи</button><button data-part="commander">Командир</button>';
+  const info = document.createElement('div');
+  box.id = 'commander';
+  box.append(Portrait.box, info);
   diary.append(parts, records, box);
 
   // названия рангов по русскоязычной вики игры; у всех лестниц после восьмой ступени идёт «Элита»
@@ -102,7 +105,12 @@
     if (!d.name) return card('Командир', '<div class="dim">В журналах игры пока нет сведений о командире. Войдите в игру один раз.</div>');
     const s = d.session, sh = d.ship, out = [];
     const mode = { Solo: 'Одиночная игра', Open: 'Открытая игра', Group: 'Закрытая группа' }[s.mode] || s.mode;
-    out.push(card('Командир ' + esc(d.name),
+    const button = (act, text) => '<button data-face="' + act + '" style="font-size:12px;padding:2px 8px">' + text + '</button>';
+    const face = d.portrait
+      ? '<div style="display:flex;flex-direction:column;gap:6px;width:120px"><img src="/portrait?v=' + d.portrait + '" alt="Портрет командира" width="120" height="160" style="border-radius:8px;border:1px solid var(--accent);object-fit:cover">' +
+        button('add', 'Заменить') + button('remove', 'Убрать') + '</div>'
+      : '';
+    out.push(card('Командир ' + esc(d.name), '<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start">' + face + '<div style="flex:1;min-width:220px">' +
       (s.credits != null ? row('Кредиты на входе в игру', num(s.credits) + ' кр') : '') +
       (s.loan ? row('Долг', num(s.loan) + ' кр') : '') +
       (sh.type ? row('Корабль', esc(shipName(sh) + (sh.name && sh.name.trim() ? ' «' + sh.name.trim() + '»' : ''))) : '') +
@@ -110,7 +118,8 @@
       row('Эскадрилья', d.squadron ? esc(d.squadron.name) + (d.squadron.rank != null ? ' · ступень ' + num(d.squadron.rank) : '') : 'нет записей в журналах') +
       row('Держава', d.power ? esc(d.power.name) + (d.power.rank != null ? ' · ранг ' + num(d.power.rank) : '') : 'нет записей в журналах') +
       (d.power && d.power.merits != null ? row('Заслуги перед державой', num(d.power.merits)) : '') +
-      (d.power && d.power.pledged ? row('На службе державе', format(d.power.pledged, 'h')) : '')));
+      (d.power && d.power.pledged ? row('На службе державе', format(d.power.pledged, 'h')) : '') +
+      (d.portrait ? '' : '<div style="margin-top:6px">' + button('add', 'Добавить портрет') + '</div>') + '</div></div>'));
     if (d.rank) out.push(card('Ранги', '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));column-gap:18px">' + Object.entries(RANKS).map(([k, [label, names]]) => {
       const r = d.rank[k];
       if (r == null) return '';
@@ -164,13 +173,19 @@
     if (diary.hidden || box.hidden) return;
     let next;
     try { next = html(await (await fetch('/commander')).json()); }
-    catch { if (!shown) box.innerHTML = card('Командир', '<div class="dim">Нет связи с программой.</div>'); return; }
+    catch { if (!shown) info.innerHTML = card('Командир', '<div class="dim">Нет связи с программой.</div>'); return; }
     if (next === shown) return;
     // раскрытые списки остаются раскрытыми после обновления
-    const open = new Set([...box.querySelectorAll('details[open]')].map(x => x.dataset.fold));
-    box.innerHTML = shown = next;
-    for (const x of box.querySelectorAll('details')) x.open = open.has(x.dataset.fold);
+    const open = new Set([...info.querySelectorAll('details[open]')].map(x => x.dataset.fold));
+    info.innerHTML = shown = next;
+    for (const x of info.querySelectorAll('details')) x.open = open.has(x.dataset.fold);
   }
+
+  info.addEventListener('click', e => {
+    const act = e.target.dataset.face;
+    if (act === 'add') Portrait.open(load);
+    if (act === 'remove') Portrait.remove(load);
+  });
 
   function part(name) {
     records.hidden = name !== 'records'; box.hidden = name !== 'commander';

@@ -9,6 +9,9 @@ overlay.json
 cubes.json
 diary.json
 research.json
+plan.json
+target-info.json
+portrait-*.jpg
 
 # скачивается программой сама: чужие данные и переводы
 codex/

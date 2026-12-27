@@ -39,6 +39,7 @@
   .button { display:inline-block; margin-top:10px; padding:8px 20px; border-radius:999px; background:var(--accent); color:#1a0f02; font-weight:600; text-decoration:none; }
   .dim, footer { color:var(--dim); font-size:13px; }
   footer { text-align:center; margin:18px 0 8px; }
+  p, li { text-align: justify; hyphens: auto; }
 </style>
 </head>
 <body>
@@ -128,5 +129,6 @@ function draw(t = 0) {
 draw();
 addEventListener('resize', () => still && draw());
 </script>
+<script src="/hyphen.js"></script>
 </body>
 </html>

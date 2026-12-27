@@ -23,6 +23,8 @@ function advise(ship, power, goal = 'all') {
   if (!data || !ship.modules.length) return null;
   const find = re => ship.modules.filter(m => re.test(m.Item));
   const slots = new Map(ship.modules.map(m => [m.Slot, m]));
+  // модуль для поиска в продаже: код из игры, название в базе станций и подпись для командира
+  const part = (id, name, label, qty = 1) => ({ id, name, class: sizeOf(id), rating: letter(id), label: label + ' ' + sizeOf(id) + letter(id), qty, target: ship.modules.filter(m => m.Item === id).length + qty });
   const items = [], change = { power: 0, vital: 0, mass: 0, cost: 0 };
   const apply = (watts, vital, mass, cost) => { change.power += watts; if (vital) change.vital += watts; change.mass += mass; change.cost += cost; };
   // свободные отсеки без ограничений, крупные первыми; занятый советом второй раз не предлагается
@@ -38,7 +40,7 @@ function advise(ship, power, goal = 'all') {
   if (now && wanted && !drive.Engineering && drive.Item !== wantedItem && !drive.Item.startsWith(wantedItem)) {
     best = wanted;
     apply(wanted.power - now.power, true, wanted.mass - now.mass, wanted.cost);
-    items.push({ title: 'Прыжковый двигатель: поставить ' + data.core[5] + 'A SCO', tag: 'главное',
+    items.push({ title: 'Прыжковый двигатель: поставить ' + data.core[5] + 'A SCO', tag: 'главное', buy: [part(wantedItem, 'Frame Shift Drive (SCO)', 'Прыжковый двигатель SCO')],
       why: 'Сейчас стоит ' + sizeOf(drive.Item) + letter(drive.Item) + (/overcharge/.test(drive.Item) ? '' : ' без SCO') + ': это самый заметный выигрыш в дальности.',
       rows: [['Пустой трюм', num(range(now, ship.mass, boost)) + ' → ' + num(range(wanted, ship.mass + wanted.mass - now.mass, boost)) + ' св. лет'],
         ...(ship.cargoCapacity ? [['С полным трюмом', num(range(now, ship.mass + ship.cargoCapacity, boost)) + ' → ' + num(range(wanted, ship.mass + wanted.mass - now.mass + ship.cargoCapacity, boost)) + ' св. лет']] : []),
@@ -52,7 +54,8 @@ function advise(ship, power, goal = 'all') {
       take(size);
       gain = add.jumpboost;
       apply(add.power, true, add.mass, add.cost);
-      items.push({ title: 'Усилитель прыжка Стражей ' + Math.min(5, size) + 'H в свободный отсек', tag: 'дальность',
+      items.push({ title: 'Усилитель прыжка Стражей ' + Math.min(5, size) + 'H в свободный отсек', tag: 'дальность', broker: 'Guardian',
+        unlock: { id: item, name: '', class: Math.min(5, size), rating: 'H', label: 'Усилитель прыжка Стражей ' + Math.min(5, size) + 'H', qty: 1, target: 1 },
         why: 'Открывается у технического посредника за материалы Стражей.',
         rows: [['Дальность прыжка', '+' + num(add.jumpboost) + ' св. лет'], ['Энергия', signed(add.power) + ' МВт'], ['Цена', 'около ' + mcr(add.cost)]] });
     }
@@ -67,23 +70,24 @@ function advise(ship, power, goal = 'all') {
     if (add && count > 0) {
       const old = swap ? MODULES.hpt_plasmapointdefence_turret_tiny || { power: 0.2, mass: 0.5 } : { power: 0, mass: 0 };
       apply(count * (add.power - old.power), true, count * (add.mass - old.mass), count * add.cost);
-      items.push({ title: 'Усилители щита 0A: ' + count + (swap ? ' вместо противоракетных установок' : ' в свободные вспомогательные гнёзда'), tag: 'защита',
+      items.push({ title: 'Усилители щита 0A: ' + count + (swap ? ' вместо противоракетных установок' : ' в свободные вспомогательные гнёзда'), tag: 'защита', buy: [part('hpt_shieldbooster_size0_class5', 'Shield Booster', 'Усилитель щита', count)],
         why: swap ? 'Противоракетных установок ' + defence + ' — это много, а усилителей щита нет.' : 'Самый простой способ заметно укрепить щит.',
         rows: [['Прочность щита', 'примерно +' + count * 20 + '%'], ['Энергия', signed(count * (add.power - old.power)) + ' МВт'], ['Цена', 'около ' + mcr(count * add.cost)]] });
     }
   }
 
   if (goal !== 'combat') {
-    const lighter = [], total = { mass: 0, power: 0, cost: 0 };
+    const lighter = [], wantedLight = [], total = { mass: 0, power: 0, cost: 0 };
     for (const [slot, prefix, title] of [['LifeSupport', 'int_lifesupport', 'жизнеобеспечение'], ['Radar', 'int_sensors', 'сенсоры']]) {
       const m = slots.get(slot), old = m && MODULES[m.Item];
       const add = m && MODULES[prefix + '_size' + sizeOf(m.Item) + '_class2'];
       if (!old || !add || m.Engineering || add.mass >= old.mass) continue;
       lighter.push(title);
+      wantedLight.push(part(prefix + '_size' + sizeOf(m.Item) + '_class2', slot === 'Radar' ? 'Sensors' : 'Life Support', slot === 'Radar' ? 'Сенсоры' : 'Жизнеобеспечение'));
       total.mass += add.mass - old.mass; total.power += add.power - old.power; total.cost += add.cost;
       apply(add.power - old.power, true, add.mass - old.mass, add.cost);
     }
-    if (lighter.length) items.push({ title: 'Облегчить: ' + lighter.join(' и ') + ' рейтинга D', tag: 'масса',
+    if (lighter.length) items.push({ title: 'Облегчить: ' + lighter.join(' и ') + ' рейтинга D', tag: 'масса', buy: wantedLight,
       why: 'Рейтинг D самый лёгкий.' + (lighter.includes('сенсоры') ? ' Минус: цели видны на меньшем расстоянии.' : '') +
         (lighter.includes('жизнеобеспечение') ? ' Меньше запас кислорода при разбитом кокпите.' : ''),
       rows: [['Масса', signed(total.mass, 1) + ' т'], ['Энергия', signed(total.power) + ' МВт'], ['Цена', 'около ' + mcr(total.cost)]] });
@@ -96,12 +100,13 @@ function advise(ship, power, goal = 'all') {
     const add = size && MODULES['int_fuelscoop_size' + size + '_class5'];
     if (add && (!old || add.rate > old.rate * 1.2)) {
       const full = rate => num(ship.fuelCapacity * 1000 / rate / 60) + ' мин';
-      items.push({ title: 'Топливозаборник ' + size + 'A', tag: 'по желанию',
+      items.push({ title: 'Топливозаборник ' + size + 'A', tag: 'по желанию', buy: [part('int_fuelscoop_size' + size + '_class5', 'Fuel Scoop', 'Топливозаборник')],
         why: scoop ? 'Нынешний набирает топливо заметно медленнее.' + (size > sizeOf(scoop.Item) ? ' Есть свободный отсек крупнее.' : '') : 'Без заборника дальний перелёт ограничен запасом бака.',
         rows: [['Полный бак', (old ? full(old.rate) + ' → ' : '') + full(add.rate)], ['Энергия', signed(add.power - (old ? old.power : 0)) + ' МВт'], ['Цена', 'около ' + mcr(add.cost)]] });
     }
   }
-  if (ship.type === 'panthermkii' && goal !== 'combat' && find(/^hpt_advancedtorppylon_fixed/).length) items.push({ title: 'Торпеды заменить на турели', tag: 'по желанию',
+  if (ship.type === 'panthermkii' && goal !== 'combat' && find(/^hpt_advancedtorppylon_fixed/).length) items.push({ title: 'Торпеды заменить на турели', tag: 'по желанию', buy: [{ id: 'hpt_multicannon_turret_small', name: 'Multi-Cannon', class: 1, rating: 'G', label: 'Малая турельная многоствольная пушка', qty: find(/^hpt_advancedtorppylon_fixed/).length,
+      target: ship.modules.filter(m => m.Item === 'hpt_multicannon_turret_small').length + find(/^hpt_advancedtorppylon_fixed/).length }],
     why: 'Panther поворачивается медленно, а торпедные пилоны неподвижные и запас торпед мал. Малые турели стреляют сами.', rows: [] });
   if (find(/^hpt_.*_(fixed|gimbal|turret)_(small|medium|large|huge)/).some(m => m.Priority === 0))
     items.push({ title: 'Орудия убрать из первого приоритета', tag: 'бесплатно',
