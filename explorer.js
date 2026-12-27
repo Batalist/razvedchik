@@ -10,6 +10,11 @@ const fuel = require('./fuel.js');
 const codex = require('./codex.js');
 const ship = require('./ship.js');
 const engineer = require('./engineer.js');
+const materials = require('./materials.js');
+const diary = require('./diary.js');
+const commander = require('./commander.js');
+const research = require('./research.js');
+const shots = require('./screenshots.js');
 const planets = require('./planets.js');
 const galaxy = require('./galaxy.js');
 
@@ -42,7 +47,7 @@ function read(file, live) {
   offsets.set(file, from + end + 1);
   for (const line of buf.toString('utf8', 0, end).split('\n')) {
     let e; try { e = JSON.parse(line); } catch { continue; }
-    try { state.handle(e, live); ship.handle(e); codex.handle(e); galaxy.handle(e); } catch (err) { console.error(e.event, err.message); }
+    try { state.handle(e, live); ship.handle(e); codex.handle(e); galaxy.handle(e); materials.handle(e); diary.handle(e); commander.handle(e); research.handle(e, live); } catch (err) { console.error(e.event, err.message); }
   }
 }
 
@@ -54,6 +59,7 @@ function status() {
   } catch {}                                        // игра как раз переписывает файл
 }
 
+research.onNews(text => state.say(text, true));
 for (const f of journals()) read(f, false);
 status();
 setInterval(() => {
@@ -207,6 +213,59 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  // дневник: записи появляются и меняются только по действиям командира
+  if (req.method === 'POST' && url.pathname.startsWith('/diary/')) {
+    if (!origins.includes(req.headers.origin) || !/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 403, 'text/plain', 'нет');
+    const chunks = [];
+    let size = 0;
+    req.on('data', d => { chunks.push(d); size += d.length; if (size > 40000) req.destroy(); });
+    req.on('end', async () => {
+      try {
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) || {};
+        if (url.pathname === '/diary/save') return json(res, diary.save(body));
+        if (url.pathname === '/diary/delete') return json(res, diary.remove(String(body.id)));
+        if (url.pathname === '/diary/summary') return json(res, await diary.summary(body.text));
+        send(res, 404, 'text/plain', 'нет');
+      } catch (err) { console.error('Дневник:', err.message); json(res, { error: 'Не получилось: проверьте файл diary.json.' }); }
+    });
+    return;
+  }
+  // снимки для исследований: картинка крупнее обычного запроса
+  if (req.method === 'POST' && url.pathname.startsWith('/research/')) {
+    if (!origins.includes(req.headers.origin) || !/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 403, 'text/plain', 'нет');
+    const chunks = [];
+    let size = 0;
+    req.on('data', d => { chunks.push(d); size += d.length; if (size > 7e6) req.destroy(); });
+    req.on('end', async () => {
+      try {
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) || {};
+        if (url.pathname === '/research/lastshot') {
+          const file = await shots.latest();
+          if (!file) return send(res, 404, 'text/plain', 'нет');
+          res.writeHead(200, { 'Content-Type': file.type, 'Cache-Control': 'no-store' });
+          return res.end(fs.readFileSync(file.path));
+        }
+        const image = /^data:(image\/(?:jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(body.image || '');
+        const thumb = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]{1,80000}$/.test(body.thumb || '') ? body.thumb : '';
+        if (url.pathname !== '/research/shot' || !image || !thumb) return json(res, { error: 'Не получилось прочитать снимок.' });
+        json(res, research.ask(String(body.id), body.text, place(), { type: image[1], image: Buffer.from(image[2], 'base64'), thumb }));
+      } catch (err) { console.error('Снимок:', err.message); json(res, { error: 'Не получилось прочитать снимок.' }); }
+    });
+    return;
+  }
+  // исследования: вопросы уходят в GigaChat только по действию командира
+  if (req.method === 'POST' && url.pathname === '/research') {
+    if (!origins.includes(req.headers.origin) || !/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 403, 'text/plain', 'нет');
+    const chunks = [];
+    let size = 0;
+    req.on('data', d => { chunks.push(d); size += d.length; if (size > 40000) req.destroy(); });
+    req.on('end', async () => {
+      try {
+        json(res, await research.act(JSON.parse(Buffer.concat(chunks).toString('utf8')) || {}, place()));
+      } catch (err) { console.error('Исследования:', err.message); json(res, { error: 'Не получилось: проверьте файл research.json.' }); }
+    });
+    return;
+  }
   if (req.method !== 'GET') return send(res, 405, 'text/plain', 'нет');
   const shot = /^\/help\/(start|seek|materials|bodies|codex|map|scanner|route|voice|ship|shipinfo|holds|catalog|engineer|looks|settings|key)\.png$/.exec(url.pathname);
   if (shot) {
@@ -235,10 +294,20 @@ const server = http.createServer((req, res) => {
   }
   if (url.pathname === '/engineer') {
     const found = shipFor(url.searchParams.get('id')), goal = url.searchParams.get('goal');
-    return json(res, { checks: found ? engineer.analyse(found.ship, found.power, Object.hasOwn(engineer.GOALS, goal) ? goal : 'all') : [] });
+    const target = Math.max(1, Math.min(5, Math.round(Number(url.searchParams.get('target')) || 5)));
+    return json(res, found ? engineer.report(found.ship, found.power, Object.hasOwn(engineer.GOALS, goal) ? goal : 'all', target) : { checks: [] });
   }
+  if (url.pathname === '/diary') {
+    try { return json(res, diary.view(url.searchParams.get('period'))); }
+    catch (err) { console.error('Дневник:', err.message); return json(res, { error: 'Файл diary.json повреждён, он не изменён.' }); }
+  }
+  if (url.pathname === '/research') {
+    try { const id = url.searchParams.get('id'); return json(res, id ? research.item(id) : research.list()); }
+    catch (err) { console.error('Исследования:', err.message); return json(res, { error: 'Файл research.json повреждён, он не изменён.' }); }
+  }
+  if (url.pathname === '/commander') return json(res, commander.view(diary.stats('', 'z')));
   if (url.pathname === '/ship') return json(res, ship.view(state.here, path.join(DIR, 'ModulesInfo.json'), url.searchParams.get('id')));
-  if (['/ship-data.js', '/ship-models.js', '/ship3d.js', '/ship-names.js', '/engineer-ui.js', '/ship-ui.js'].includes(url.pathname)) return send(res, 200, 'text/javascript; charset=utf-8', fs.readFileSync(path.join(__dirname, url.pathname.slice(1))));
+  if (['/ship-data.js', '/ship-models.js', '/ship3d.js', '/ship-names.js', '/engineer-ui.js', '/ship-ui.js', '/diary-ui.js', '/commander-ui.js', '/research-ui.js', '/menu-ui.js'].includes(url.pathname)) return send(res, 200, 'text/javascript; charset=utf-8', fs.readFileSync(path.join(__dirname, url.pathname.slice(1))));
   if (url.pathname === '/codex') return json(res, codex.index());
   if (url.pathname === '/codex/version') return json(res, codex.stamp());
   if (url.pathname === '/codex/entry') return json(res, codex.detail(url.searchParams.get('id') || '') || {});
@@ -264,6 +333,12 @@ const server = http.createServer((req, res) => {
   }
   send(res, 404, 'text/plain', 'нет');
 });
+
+// где командир и на чём летит: для исследований
+function place() {
+  const view = commander.view({});
+  return { system: state.here.system, pos: state.here.pos, jump: state.here.jump, ship: view.ship.localised || view.ship.type };
+}
 
 // свой корабль с оснащением; пустые модели из списка всех кораблей не разбираются
 function shipFor(id) {
@@ -294,6 +369,7 @@ server.on('error', err => {
 server.listen(PORT, '127.0.0.1', () => {
   if (config.speaker) voice.start();
   codex.start();
+  research.start();
   console.log('Разведчик: ' + origins[0]);
   if (process.argv.includes('--open')) openWindow();
 });

@@ -2,88 +2,123 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Свободно для некоммерческого использования, см. файл LICENSE.
 'use strict';
-// Советы по энергии и оснащению для Panther Clipper Mk II.
-// Характеристики и цены модулей — из таблиц сообщества EDCD coriolis-data.
-
-// прыжковые двигатели SCO 7 класса по рейтингам E..A: оптимальная масса, коэффициент топлива, топливо на прыжок, расход МВт
-const SCO7 = { 1: [1800, 0.008, 8.5, 0.6], 2: [2700, 0.012, 12.8, 0.75], 3: [2700, 0.012, 12.8, 0.75], 4: [2700, 0.012, 12.8, 0.75], 5: [3000, 0.013, 13.1, 0.9] };
-const FSD_POWER = 2.75;
-const BOOSTER = { 1: 4, 2: 6, 3: 7.75, 4: 9.25, 5: 10.5 };
-const SCOOP_4E = 147, SCOOP_6A = 878;             // кг топлива в секунду
+// Конкретные замены для любого корабля с расчётом прыжка, энергии и цены.
+const { SHIP_DATA } = require('./ship-data.js');
+const { MODULES } = require('./ship-modules.js');
 
 const num = (n, digits = 1) => n.toLocaleString('ru-RU', { maximumFractionDigits: digits });
+const signed = (n, digits = 2) => (n >= 0 ? '+' : '−') + num(Math.abs(n), digits);
 const mcr = n => n >= 1e6 ? num(n / 1e6) + ' млн кр.' : num(n / 1e3, 0) + ' тыс. кр.';
+const RATING = 'EDCBA';
+const letter = item => { const c = /_class(\d)/.exec(item); return c ? RATING[c[1] - 1] || '' : ''; };
+const sizeOf = item => { const s = /_size(\d)/.exec(item); return s ? +s[1] : 0; };
 // модули, которые должны пережить разрушение реактора (приоритеты 1 и 2)
 const VITAL = /^int_(engine|hyperdrive|(guardian)?powerdistributor|shieldgenerator|lifesupport|sensors|guardianfsdbooster|shieldcellbank|guardianshieldreinforcement)|^hpt_(plasmapointdefence|heatsinklauncher|chafflauncher|electroniccountermeasure|shieldbooster)/;
 
-function advise(ship, power) {
-  if (!ship || ship.type !== 'panthermkii') return null;
+// дальность одного прыжка с полным баком на прыжок, без груза (масса — пустой корабль плюс это топливо)
+const range = (drive, mass, boost) => Math.pow(drive.maxfuel / drive.fuelmul, 1 / drive.fuelpower) * drive.optmass / (mass + drive.maxfuel) + boost;
+
+function advise(ship, power, goal = 'all') {
+  const data = ship && SHIP_DATA[ship.type];
+  if (!data || !ship.modules.length) return null;
   const find = re => ship.modules.filter(m => re.test(m.Item));
-  const slot = name => ship.modules.find(m => m.Slot === name);
+  const slots = new Map(ship.modules.map(m => [m.Slot, m]));
   const items = [], change = { power: 0, vital: 0, mass: 0, cost: 0 };
   const apply = (watts, vital, mass, cost) => { change.power += watts; if (vital) change.vital += watts; change.mass += mass; change.cost += cost; };
+  // свободные отсеки без ограничений, крупные первыми; занятый советом второй раз не предлагается
+  const free = data.optional.filter(o => !o.only && !slots.has(o.id)).map(o => o.size).sort((a, b) => b - a);
+  const take = size => free.splice(free.indexOf(size), 1);
+  const long = ['all', 'explore', 'passenger'].includes(goal);
 
-  const drive = slot('FrameShiftDrive');
-  const found = drive && /^int_hyperdrive_overcharge_size7_class(\d)$/.exec(drive.Item);
+  const drive = slots.get('FrameShiftDrive'), now = drive && MODULES[drive.Item];
   const booster = find(/^int_guardianfsdbooster_size\d/)[0];
-  const boost = booster ? BOOSTER[booster.Item.slice(-1)] || 0 : 0;
-  const jump = (rating, mass) => { const [opt, mul, fuel] = SCO7[rating]; return Math.pow(fuel / mul, 1 / FSD_POWER) * opt / (mass + fuel) + boost; };
-  let upgradeDrive = false;
-  if (found && found[1] !== '5' && !drive.Engineering) {
-    upgradeDrive = true;
-    apply(SCO7[5][3] - SCO7[found[1]][3], true, 0, 61546935);
-    items.push({ title: 'Прыжковый двигатель: поставить 7A SCO', tag: 'главное',
-      why: 'Самый большой выигрыш из всех замен: сейчас стоит младший рейтинг того же размера.',
-      rows: [['Пустой трюм', num(jump(found[1], ship.mass)) + ' → ' + num(jump(5, ship.mass)) + ' св. лет'],
-        ['С полным трюмом', num(jump(found[1], ship.mass + ship.cargoCapacity)) + ' → ' + num(jump(5, ship.mass + ship.cargoCapacity)) + ' св. лет'],
-        ['Энергия', '+' + num(SCO7[5][3] - SCO7[found[1]][3], 2) + ' МВт'], ['Цена', 'около ' + mcr(61546935)]] });
+  const boost = booster ? (MODULES[booster.Item] || {}).jumpboost || 0 : 0;
+  let best = now, gain = boost;             // gain — прибавка усилителя после замен
+  const wantedItem = 'int_hyperdrive_overcharge_size' + data.core[5] + '_class5', wanted = MODULES[wantedItem];
+  if (now && wanted && !drive.Engineering && drive.Item !== wantedItem && !drive.Item.startsWith(wantedItem)) {
+    best = wanted;
+    apply(wanted.power - now.power, true, wanted.mass - now.mass, wanted.cost);
+    items.push({ title: 'Прыжковый двигатель: поставить ' + data.core[5] + 'A SCO', tag: 'главное',
+      why: 'Сейчас стоит ' + sizeOf(drive.Item) + letter(drive.Item) + (/overcharge/.test(drive.Item) ? '' : ' без SCO') + ': это самый заметный выигрыш в дальности.',
+      rows: [['Пустой трюм', num(range(now, ship.mass, boost)) + ' → ' + num(range(wanted, ship.mass + wanted.mass - now.mass, boost)) + ' св. лет'],
+        ...(ship.cargoCapacity ? [['С полным трюмом', num(range(now, ship.mass + ship.cargoCapacity, boost)) + ' → ' + num(range(wanted, ship.mass + wanted.mass - now.mass + ship.cargoCapacity, boost)) + ' св. лет']] : []),
+        ['Энергия', signed(wanted.power - now.power) + ' МВт'], ['Цена', 'около ' + mcr(wanted.cost)]] });
   }
 
-  const defence = find(/^hpt_plasmapointdefence/).length, boosters = find(/^hpt_shieldbooster/).length;
-  if (defence >= 4 && !boosters) {
-    apply(2 * (1.2 - 0.2), true, 2 * (3.5 - 0.5), 2 * 281000);
-    items.push({ title: 'Вспомогательные гнёзда: два усилителя щита 0A', tag: 'защита',
-      why: 'Противоракетных установок ' + defence + ' — это много, а усилителей щита нет. Замените две из них, остальных хватит.',
-      rows: [['Прочность щита', 'примерно +40%'], ['Энергия', '+2 МВт'], ['Цена', 'около ' + mcr(2 * 281000)]] });
+  if (now && !booster && goal !== 'combat' && goal !== 'mining') {
+    const size = free.find(s => s >= 1);
+    const item = size && 'int_guardianfsdbooster_size' + Math.min(5, size), add = item && MODULES[item];
+    if (add) {
+      take(size);
+      gain = add.jumpboost;
+      apply(add.power, true, add.mass, add.cost);
+      items.push({ title: 'Усилитель прыжка Стражей ' + Math.min(5, size) + 'H в свободный отсек', tag: 'дальность',
+        why: 'Открывается у технического посредника за материалы Стражей.',
+        rows: [['Дальность прыжка', '+' + num(add.jumpboost) + ' св. лет'], ['Энергия', signed(add.power) + ' МВт'], ['Цена', 'около ' + mcr(add.cost)]] });
+    }
   }
 
-  const support = slot('LifeSupport'), radar = slot('Radar');
-  const lighter = [];
-  if (support && /size5_class5$/.test(support.Item)) { apply(0.64 - 0.85, true, -12, 79444); lighter.push('жизнеобеспечение'); }
-  if (radar && /size5_class5$/.test(radar.Item)) { apply(0.37 - 1.23, true, -12, 79444); lighter.push('сенсоры'); }
-  if (lighter.length) items.push({ title: 'Облегчить: ' + lighter.join(' и ') + ' рейтинга D', tag: 'энергия',
-    why: 'Рейтинг D легче и экономнее, чем A.' + (lighter.includes('сенсоры') ? ' Минус: цели будут видны на меньшем расстоянии.' : '') +
-      (lighter.includes('жизнеобеспечение') ? ' И меньше запас кислорода при разбитом кокпите.' : ''),
-    rows: [['Масса', '−' + num(12 * lighter.length, 0) + ' т'], ['Энергия', '−' + num((lighter.includes('сенсоры') ? 0.86 : 0) + (lighter.includes('жизнеобеспечение') ? 0.21 : 0), 2) + ' МВт'],
-      ['Цена', 'около ' + mcr(79444 * lighter.length)]] });
-
-  // то, что не входит в общий расчёт: это выбор под задачу, а не улучшение «без потерь»
-  const scoop = find(/^int_fuelscoop_size4_class1$/)[0];
-  if (scoop) {
-    const full = rate => num(ship.fuelCapacity * 1000 / rate / 60) + ' мин';
-    items.push({ title: 'Для дальних перелётов: топливозаборник 6A', tag: 'по желанию',
-      why: 'Нынешний 4E набирает топливо очень медленно. Ставить вместо стеллажа 6 класса, а стеллаж 4 класса переставить на место 4E: трюм уменьшится на 48 т.',
-      rows: [['Полный бак', full(SCOOP_4E) + ' → ' + full(SCOOP_6A)], ['Энергия', '+0,58 МВт'], ['Цена', 'около ' + mcr(28763610)]] });
+  if (goal !== 'explore' && find(/^int_shieldgenerator/).length) {
+    const add = MODULES.hpt_shieldbooster_size0_class5;
+    const boosters = find(/^hpt_shieldbooster/).length, defence = find(/^hpt_plasmapointdefence/).length;
+    const empty = data.utility - find(/./).filter(m => /^TinyHardpoint/.test(m.Slot)).length;
+    const swap = empty < 1 && !boosters && defence >= 4;
+    const count = swap ? 2 : Math.min(empty, 2 - boosters);
+    if (add && count > 0) {
+      const old = swap ? MODULES.hpt_plasmapointdefence_turret_tiny || { power: 0.2, mass: 0.5 } : { power: 0, mass: 0 };
+      apply(count * (add.power - old.power), true, count * (add.mass - old.mass), count * add.cost);
+      items.push({ title: 'Усилители щита 0A: ' + count + (swap ? ' вместо противоракетных установок' : ' в свободные вспомогательные гнёзда'), tag: 'защита',
+        why: swap ? 'Противоракетных установок ' + defence + ' — это много, а усилителей щита нет.' : 'Самый простой способ заметно укрепить щит.',
+        rows: [['Прочность щита', 'примерно +' + count * 20 + '%'], ['Энергия', signed(count * (add.power - old.power)) + ' МВт'], ['Цена', 'около ' + mcr(count * add.cost)]] });
+    }
   }
-  if (find(/^hpt_advancedtorppylon_fixed/).length) items.push({ title: 'Торпеды заменить на турели', tag: 'по желанию',
-    why: 'Panther поворачивается медленно, а торпедные пилоны неподвижные и запас торпед очень мал. Малые турели стреляют сами и подходят для обороны.', rows: [] });
-  if (find(/_(fixed|gimbal|turret)_(small|medium|large|huge)/).some(m => m.Priority === 0))
+
+  if (goal !== 'combat') {
+    const lighter = [], total = { mass: 0, power: 0, cost: 0 };
+    for (const [slot, prefix, title] of [['LifeSupport', 'int_lifesupport', 'жизнеобеспечение'], ['Radar', 'int_sensors', 'сенсоры']]) {
+      const m = slots.get(slot), old = m && MODULES[m.Item];
+      const add = m && MODULES[prefix + '_size' + sizeOf(m.Item) + '_class2'];
+      if (!old || !add || m.Engineering || add.mass >= old.mass) continue;
+      lighter.push(title);
+      total.mass += add.mass - old.mass; total.power += add.power - old.power; total.cost += add.cost;
+      apply(add.power - old.power, true, add.mass - old.mass, add.cost);
+    }
+    if (lighter.length) items.push({ title: 'Облегчить: ' + lighter.join(' и ') + ' рейтинга D', tag: 'масса',
+      why: 'Рейтинг D самый лёгкий.' + (lighter.includes('сенсоры') ? ' Минус: цели видны на меньшем расстоянии.' : '') +
+        (lighter.includes('жизнеобеспечение') ? ' Меньше запас кислорода при разбитом кокпите.' : ''),
+      rows: [['Масса', signed(total.mass, 1) + ' т'], ['Энергия', signed(total.power) + ' МВт'], ['Цена', 'около ' + mcr(total.cost)]] });
+  }
+
+  // то, что не входит в общий расчёт: это выбор под задачу
+  if (long && ship.fuelCapacity) {
+    const scoop = find(/^int_fuelscoop/)[0], old = scoop && MODULES[scoop.Item];
+    const size = Math.max(scoop ? sizeOf(scoop.Item) : 0, free[0] || 0);
+    const add = size && MODULES['int_fuelscoop_size' + size + '_class5'];
+    if (add && (!old || add.rate > old.rate * 1.2)) {
+      const full = rate => num(ship.fuelCapacity * 1000 / rate / 60) + ' мин';
+      items.push({ title: 'Топливозаборник ' + size + 'A', tag: 'по желанию',
+        why: scoop ? 'Нынешний набирает топливо заметно медленнее.' + (size > sizeOf(scoop.Item) ? ' Есть свободный отсек крупнее.' : '') : 'Без заборника дальний перелёт ограничен запасом бака.',
+        rows: [['Полный бак', (old ? full(old.rate) + ' → ' : '') + full(add.rate)], ['Энергия', signed(add.power - (old ? old.power : 0)) + ' МВт'], ['Цена', 'около ' + mcr(add.cost)]] });
+    }
+  }
+  if (ship.type === 'panthermkii' && goal !== 'combat' && find(/^hpt_advancedtorppylon_fixed/).length) items.push({ title: 'Торпеды заменить на турели', tag: 'по желанию',
+    why: 'Panther поворачивается медленно, а торпедные пилоны неподвижные и запас торпед мал. Малые турели стреляют сами.', rows: [] });
+  if (find(/^hpt_.*_(fixed|gimbal|turret)_(small|medium|large|huge)/).some(m => m.Priority === 0))
     items.push({ title: 'Орудия убрать из первого приоритета', tag: 'бесплатно',
-      why: 'Иначе при разрушенном реакторе и выпущенных орудиях отключатся и двигатели. Что куда переставить, показано на схеме в режиме «Энергия».', rows: [] });
-  if (!ship.modules.some(m => m.Engineering)) items.push({ title: 'Инженерная доработка', tag: 'позже',
-    why: 'Ни один модуль ещё не доработан. Начните с прыжкового двигателя (дальность), затем щит и двигатели.', rows: [] });
+      why: 'Иначе при разрушенном реакторе и выпущенных орудиях отключатся и двигатели.', rows: [] });
 
   let summary = null;
-  const draw = (power || {}).draw, cap = (power || {}).capacity;
-  if (draw && cap && (upgradeDrive || change.mass || change.power)) {
+  const draw = (power || {}).draw || {}, cap = (power || {}).capacity;
+  if (change.cost) {
+    const rows = [];
     const on = ship.modules.filter(m => m.On !== false && draw[m.Slot] > 0);
     const total = list => list.reduce((a, m) => a + draw[m.Slot], 0);
     const all = total(on), vital = total(on.filter(m => VITAL.test(m.Item)));
-    const rows = [['Расход, орудия выпущены', num(all, 2) + ' → ' + num(all + change.power, 2) + ' из ' + num(cap) + ' МВт'],
-      ['Приоритеты 1 и 2', num(vital, 2) + ' → ' + num(vital + change.vital, 2) + ' МВт'], ['Половина мощности реактора', num(cap / 2, 2) + ' МВт']];
-    if (found && !drive.Engineering) rows.push(['Прыжок с пустым трюмом', num(jump(found[1], ship.mass)) + ' → ' + num(jump(upgradeDrive ? 5 : found[1], ship.mass + change.mass)) + ' св. лет']);
+    if (cap && on.length) rows.push(['Расход, орудия выпущены', num(all, 2) + ' → ' + num(all + change.power, 2) + ' из ' + num(cap) + ' МВт'],
+      ['Приоритеты 1 и 2', num(vital, 2) + ' → ' + num(vital + change.vital, 2) + ' МВт'], ['Половина мощности реактора', num(cap / 2, 2) + ' МВт']);
+    if (now && !drive.Engineering) rows.push(['Прыжок с пустым трюмом', num(range(now, ship.mass, boost)) + ' → ' + num(range(best, ship.mass + change.mass, gain)) + ' св. лет']);
     rows.push(['Цена замен', 'около ' + mcr(change.cost)]);
-    summary = { rows, fits: all + change.power <= cap, safe: vital + change.vital <= cap / 2 };
+    summary = { rows, known: !!(cap && on.length), fits: !cap || all + change.power <= cap, safe: !cap || vital + change.vital <= cap / 2 };
   }
   return { items, summary };
 }

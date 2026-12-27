@@ -5,6 +5,8 @@
 // Бортинженер: проверяет оснащение по записям игры, а GigaChat разбирает уже проверенные факты.
 const { SHIP_DATA } = require('./ship-data.js');
 const { describe, BLUEPRINT } = require('./ship-names.js');
+const { advise } = require('./ship-advice.js');
+const materials = require('./materials.js');
 const gigachat = require('./navigator/gigachat.js');
 
 const GOALS = {
@@ -214,4 +216,20 @@ async function ask(ship, power, goal, question) {
   } finally { busy = false; }
 }
 
-module.exports = { GOALS, analyse, ask, prompt, compose, invented };
+// название чертежа в записях игры для каждой рекомендуемой доработки, в порядке BLUEPRINTS
+const PLAN_NAMES = ['FSD_LongRange', 'Engine_Dirty', 'ShieldGenerator_Reinforced', 'PowerPlant_Boosted', 'PowerDistributor_HighFrequency', 'ShieldBooster_HeavyDuty',
+  'Armour_HeavyDuty', 'HullReinforcement_HeavyDuty', '', 'Weapon_Overcharged', 'Weapon_LongRange', 'Weapon_HighCapacity'];
+
+// всё, что видно в подразделе без обращения к ИИ: проверка, замены и материалы для доработок
+function report(ship, power, goal, target) {
+  const plan = m => {
+    if (/guardian/.test(m.Item)) return null;
+    const i = BLUEPRINTS.findIndex(([re, , goals]) => re.test(m.Item) && goals.split(' ').includes(goal));
+    if (i < 0) return null;
+    const name = PLAN_NAMES[i] || (/^int_sensors/.test(m.Item) ? 'Sensor_LightWeight' : 'LifeSupport_LightWeight');
+    return [name, BLUEPRINTS[i][1]];
+  };
+  return { checks: analyse(ship, power, goal), advice: advise(ship, power, goal), shopping: materials.shopping(ship, plan, target) };
+}
+
+module.exports = { report, GOALS, analyse, ask, prompt, compose, invented };

@@ -9,7 +9,7 @@ const FILE = path.join(__dirname, 'settings.json');
 // true/false — переключатель; [значение, минимум, максимум] — число
 const SPEC = {
   voice: true, speaker: [5, 0, 5], rate: [1, 0.5, 1.5], volume: [100, 0, 100],
-  sayBio: true, sayScan: true, sayFuel: true, sayHull: true,
+  sayBio: true, sayScan: true, sayFuel: true, sayHull: true, sayDanger: true, saySignals: true,
   overlay: true, overlaySize: [17, 12, 30], overlayOpacity: [70, 0, 100], overlayReset: [0, 0, 1e9],
   minPlanet: [500000, 0, 1e9], minBio: [7000000, 0, 1e9],
   autoFuel: [30, 0, 80], farJumps: [3, 1, 50],

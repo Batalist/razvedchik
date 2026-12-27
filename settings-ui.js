@@ -33,6 +33,7 @@
     card('Голос', check('voice', 'Голосовые подсказки') + '<label class="srow"><span>Голос</span><select data-s="speaker"><option value="5">Ксения, вариант 2</option><option value="4">Ксения</option><option value="3">Бая</option><option value="1">Айдар (мужской)</option><option value="2">Евгений (мужской)</option><option value="0">Голос Windows</option></select></label><div id="vstate" class="dim"></div>' + range('volume', 'Громкость', 0, 100, 5, '%') + range('rate', 'Скорость речи', 0.5, 1.5, 0.1, '') +
       '<div class="dim" style="margin-top:8px">Что озвучивать:</div>' + check('sayBio', 'Сбор образцов: замеры, дистанция, готовый образец') + check('sayScan', 'Сканирование: что стоит посетить и где жизнь') +
       check('sayFuel', 'Топливо и заправка') + check('sayHull', 'Повреждения корпуса') +
+      check('sayDanger', 'Опасность: перегрев, атака, перехват, щит') + check('saySignals', 'Редкие сигналы в системе') +
       '<div class="sbtn"><button data-act="test">Проверить голос</button></div><div class="dim">Голос звучит, только пока работает плашка.</div>') +
     card('Плашка поверх игры', check('overlay', 'Показывать плашку') + range('overlaySize', 'Размер текста', 12, 30, 1, ' пт') + range('overlayOpacity', 'Плотность фона', 0, 100, 5, '%') +
       '<div class="sbtn"><button data-act="overlay">Запустить плашку</button><button data-act="place">Вернуть на место</button></div><div class="dim">Переместить плашку мышью можно через значок «Разведчика» рядом с часами.</div>') +

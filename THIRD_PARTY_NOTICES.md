@@ -32,6 +32,10 @@ SOFTWARE.
 
 Almanac-Core опирается на [EDSY](https://github.com/taleden/EDSY) (taleden, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)) и [EDCD/coriolis-data](https://github.com/EDCD/coriolis-data). Характеристики и цены модулей для расчёта энергии и советов взяты из coriolis-data.
 
+## Инженерные доработки и материалы
+
+Состав доработок и инженеры (engineering-data.js) и характеристики модулей (ship-modules.js): [EDCD/coriolis-data](https://github.com/EDCD/coriolis-data). Названия и редкость материалов: [EDCD/FDevIDs](https://github.com/EDCD/FDevIDs). Сведения переработаны под формат программы.
+
 ## Frontier Developments
 
 Данные об игре являются собственностью Frontier Developments plc и используются в некоммерческих целях.

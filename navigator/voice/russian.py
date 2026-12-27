@@ -259,11 +259,67 @@ def abbreviations(text):
     return re.sub(r'(класс\w*\s+)([KGBFOAM])\b', lambda m: m.group(1) + dict(zip('KGBFOAM', 'ка же бэ эф о а эм'.split()))[m.group(2)], text)
 
 
+# ---------- даты ----------
+MONTHS = 'января февраля марта апреля мая июня июля августа сентября октября ноября декабря'.split()
+ORDINALS = ('первое второе третье четвёртое пятое шестое седьмое восьмое девятое десятое одиннадцатое двенадцатое '
+            'тринадцатое четырнадцатое пятнадцатое шестнадцатое семнадцатое восемнадцатое девятнадцатое').split()
+
+
+def ordinal(n, genitive):
+    """порядковое число от 1 до 99: «двадцать седьмое», «двадцать седьмого»"""
+    words = []
+    if n >= 20:
+        if not n % 10:
+            word = {20: 'двадцатое', 30: 'тридцатое', 40: 'сороковое', 50: 'пятидесятое', 60: 'шестидесятое',
+                    70: 'семидесятое', 80: 'восьмидесятое', 90: 'девяностое'}[n]
+        else:
+            words.append(TENS[n // 10])
+            word = ORDINALS[n % 10 - 1]
+    else:
+        word = ORDINALS[n - 1]
+    if genitive:
+        word = 'третьего' if word == 'третье' else word[:-2] + 'ого'
+    return ' '.join(words + [word])
+
+
+def year_of(n):
+    """год в родительном падеже: «три тысячи триста двенадцатого»"""
+    if n % 100:
+        head = n - n % 100
+        return ((number(head) + ' ') if head else '') + ordinal(n % 100, True)
+    if n % 1000:
+        hundred = ['', 'сотого', 'двухсотого', 'трёхсотого', 'четырёхсотого', 'пятисотого', 'шестисотого',
+                   'семисотого', 'восьмисотого', 'девятисотого'][n % 1000 // 100]
+        return number(n - n % 1000) + ' ' + hundred
+    return ['тысячного', 'двухтысячного', 'трёхтысячного', 'четырёхтысячного'][n // 1000 - 1]
+
+
+def dates(text):
+    def numeric(m):
+        day, month = int(m.group(1)), int(m.group(2))
+        if not (1 <= day <= 31 and 1 <= month <= 12):
+            return m.group(0)
+        return str(day) + ' ' + MONTHS[month - 1] + ' ' + m.group(3) + ' года'
+
+    def spoken(m):
+        day = int(m.group(1))
+        if not 1 <= day <= 31:
+            return m.group(0)
+        word = re.search(r'([а-яё]+)\s+$', m.string[:m.start()], re.I)
+        out = ordinal(day, bool(word) and word.group(1).lower() in ('с', 'со', 'от', 'до', 'после', 'около')) + ' ' + m.group(2)
+        if m.group(3):
+            out += ' ' + year_of(int(m.group(3))) + ' года'
+        return out
+
+    text = re.sub(r'\b(\d{1,2})\.(\d{2})\.([1-4]\d{3})\b(?:\s*(?:года\b|г\.))?', numeric, text)
+    return re.sub(r'\b(\d{1,2})\s+(' + '|'.join(MONTHS) + r')(?![а-яё])(?:\s+([1-4]\d{3})\s+года\b)?', spoken, text)
+
+
 def prepare(text):
     text = re.sub(r'[*_#`<>]', ' ', text)
     text = re.sub(r'(?<=\d)[\u00a0\u202f](?=\d{3})', '', text)
     text = re.sub(r'(?<![\w\d-])(\d{1,3}(?: \d{3})+)(?![\d-])', lambda m: m.group(1).replace(' ', ''), text)
-    text = abbreviations(text)
+    text = dates(abbreviations(text))
     # адреса сайтов и имя файла запуска: точку нужно произнести
     text = re.sub(r'(?<=[A-Za-z])\.(?=[A-Za-z])|\.(?=bat\b)', ' точка ', text)
     text = re.sub(r'\bPleiades Sector\b', 'сектор Плеяд', text)

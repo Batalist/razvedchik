@@ -78,9 +78,9 @@
   parts.className = 's3d'; parts.style.margin = '10px 0';
   parts.innerHTML = '<button data-part="view">Обзор</button><button data-part="engineer">Бортинженер</button>';
   const overview = document.createElement('div'), workshop = document.createElement('div');
-  const engineer = Engineer.create(), tips = document.createElement('div');
+  const engineer = Engineer.create();
   overview.append(head, schema.el, rest);
-  workshop.append(engineer.el, tips);
+  workshop.append(engineer.el);
   box.append(picker, parts, overview, workshop);
   function part(name) {
     overview.hidden = name === 'engineer'; workshop.hidden = !overview.hidden;
@@ -153,27 +153,11 @@
       '<p class="dim" style="font-size:13px">Нажмите на модуль, чтобы увидеть описание. Пустые отсеки в этом списке не показаны.</p>'];
   }
 
-  // советы по энергии и оснащению; пока только для Panther Clipper
-  function advices(a) {
-    if (!a || !a.items.length) return '';
-    const s = a.summary;
-    return '<section class="card"><h2>Советы по энергии и оснащению</h2>' + a.items.map((x, i) =>
-      '<div style="border-top:1px solid var(--line);padding:7px 0"><b>' + (i + 1) + '. ' + esc(x.title) + '</b> <span class="tag">' + esc(x.tag) + '</span><div class="dim" style="font-size:13px">' + esc(x.why) + '</div>' +
-      x.rows.map(([name, value]) => row(name, esc(value))).join('') + '</div>').join('') +
-      (s ? '<div style="border-top:1px solid var(--line);padding-top:7px"><b>Итог замен без пунктов «по желанию»</b>' + s.rows.map(([name, value]) => row(name, esc(value))).join('') +
-        '<div class="' + (s.fits && s.safe ? 'ready' : 'warn card') + '" style="margin-top:6px">' + (!s.fits ? 'Мощности реактора не хватит.' : s.safe
-          ? 'Энергии хватает, и при разрушенном реакторе двигатели, щит и прыжок продолжат работать, если расставить приоритеты по подсказкам.'
-          : 'Энергии хватает, но при разрушенном реакторе приоритеты 1 и 2 не поместятся в половину мощности.') + '</div></div>' : '') +
-      '<div class="dim" style="font-size:12px;margin-top:6px">Расчёт по таблицам сообщества, цены без скидок. Программа в игре ничего не покупает и не меняет.</div></section>';
-  }
-
-  let shown = ['', ''], told = '';
+  let shown = ['', ''];
   function paint(d) {
     ships(d.fleet);
     draws = (d.power || {}).draw || {};
     const next = html(d);
-    const extra = advices(d.advice);
-    if (extra !== told) tips.innerHTML = told = extra;
     if (next[0] !== shown[0]) head.innerHTML = next[0];
     if (next[1] !== shown[1]) rest.innerHTML = next[1];
     shown = next;

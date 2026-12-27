@@ -4,7 +4,6 @@
 'use strict';
 // Корабль командира: паспорт, состояние и оборудование по записям журнала игры.
 const fs = require('fs');
-const { advise } = require('./ship-advice.js');
 
 // мощность реакторов, МВт (таблицы сообщества EDCD coriolis-data): класс E по размерам и гибридные реакторы Стражей
 const PLANT_E = { 2: 6.4, 3: 8, 4: 10.4, 5: 13.6, 6: 16.8, 7: 20, 8: 24 };
@@ -93,7 +92,7 @@ function view(here, modulesFile, id) {
   if (other && other !== ship) return { ship: other, current: false, fleet: list, power: null, advice: null, live: false, fuel: null, cargo: null };
   const s = here.statusFresh && here.status && (here.status.Flags & IN_MAIN_SHIP) ? here.status : null;
   const energy = power(modulesFile);
-  return { ship, current: true, fleet: list, power: energy, advice: advise(ship, energy), live: !!s, fuel: s && s.Fuel ? s.Fuel.FuelMain : fuel, cargo: s && s.Cargo != null ? s.Cargo : cargo };
+  return { ship, current: true, fleet: list, power: energy, live: !!s, fuel: s && s.Fuel ? s.Fuel.FuelMain : fuel, cargo: s && s.Cargo != null ? s.Cargo : cargo };
 }
 
 module.exports = { handle, view };

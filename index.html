@@ -40,6 +40,7 @@
   .ready { color:var(--bio); font-weight:600; }
   .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
   button.on { border-color:var(--accent); color:var(--accent); }
+  select { max-width:100%; min-width:0; }
   input[type=search] { width:100%; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 10px; font:inherit; }
   #cxFilter { margin:8px 0; }
   #cxSort { margin:0 0 8px; }
@@ -60,8 +61,8 @@
   label { display:block; margin-top:6px; }
   svg.ic { width:16px; height:16px; vertical-align:-3px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; flex:none; }
   #status { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; margin-top:10px; }
-  #status .card { margin:0; display:flex; align-items:center; gap:10px; padding:8px 10px; }
-  #status svg { width:34px; height:34px; flex:none; fill:none; stroke-width:3; }
+  #status .card { margin:0; display:flex; align-items:center; gap:8px; padding:8px 6px; }
+  #status svg { width:28px; height:28px; flex:none; fill:none; stroke-width:3; }
   #status b { display:block; font-size:16px; line-height:1.2; white-space:nowrap; }
   #status small { color:var(--dim); font-size:12px; }
   .stop { position:relative; padding:0 0 10px 20px; border-left:2px solid var(--line); margin-left:5px; }
@@ -109,6 +110,7 @@
   <section class="card" id="photos" hidden></section>
   <section class="card" id="seek" hidden></section>
   <section class="card" id="materials" hidden></section>
+  <section class="card" id="signals" hidden></section>
   <dialog id="viewer"></dialog>
   <section class="card"><h2>Заправка</h2><button id="find">Найти ближайшую заправочную звезду</button><div id="route"></div></section>
   <section class="card"><h2>Непроданные данные</h2><div id="unsold"></div></section>
@@ -118,6 +120,8 @@
   <p class="dim" style="text-align:center;font-size:13px"><a href="/about" target="_blank" style="color:inherit">О программе, источниках и лицензиях</a> · <a href="/support">Поддержать автора</a> · © 2026 Malina Dmitry</p>
 </main>
 <script>
+// имя вкладки, если это откреплённое окно
+window.solo = new URLSearchParams(location.search).get('window') || '';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const cr = n => n >= 1e6 ? (n / 1e6).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' млн' : n >= 1000 ? Math.round(n / 1000).toLocaleString('ru-RU') + ' тыс' : String(n);
@@ -339,6 +343,16 @@ const MATERIAL = { carbon: ['Углерод', 1], phosphorus: ['Фосфор', 1
   yttrium: ['Иттрий', 4], technetium: ['Технеций', 4], ruthenium: ['Рутений', 4], selenium: ['Селен', 4], tellurium: ['Теллур', 4], polonium: ['Полоний', 4], antimony: ['Сурьма', 4] };
 const percent = n => n.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + '%';
 
+const SIGNAL = { USS: 'источник сигнала', ResourceExtraction: 'зона добычи', Combat: 'зона конфликта', Installation: 'установка', TouristBeacon: 'туристический маяк', Megaship: 'мегакорабль', Titan: 'титан', Codex: 'явление из Кодекса' };
+function signalsHtml(d) {
+  const list = d.signals || [];
+  if (!list.length) return '';
+  return '<h2>Сигналы в системе (' + list.length + ')</h2>' + list.map(s => {
+    const left = s.until ? Math.max(1, Math.round((s.until - Date.now()) / 60000)) : 0;
+    return '<div class="row"><span>' + esc(s.name) + (s.rare ? ' <span class="tag bio">редкий</span>' : '') + '</span><span class="dim">' + esc(SIGNAL[s.type] || 'сигнал') +
+      (s.threat ? ', угроза ' + s.threat : '') + (left ? ', ещё ' + left + ' мин' : '') + '</span></div>';
+  }).join('');
+}
 function materialsHtml(d) {
   const planets = d.bodies.filter(b => b.landable && b.materials && b.materials.length).map(b => ({ name: b.name, here: b.here,
     list: b.materials.map(([id, share]) => { const m = MATERIAL[String(id).toLowerCase()] || [id, 0]; return { name: m[0], grade: m[1], share }; })
@@ -359,6 +373,7 @@ function render(d) {
   shots = plants(d);
   put('photos', photosHtml(shots));
   put('materials', materialsHtml(d));
+  put('signals', signalsHtml(d));
   put('status', statusHtml(d));
   put('ruler', rulerHtml(d));
   put('chart', chartHtml(shots));
@@ -418,5 +433,7 @@ tick();
 <script src="/engineer-ui.js"></script>
 <script src="/ship-ui.js"></script>
 <script src="/help-ui.js"></script>
+<script src="/diary-ui.js"></script><script src="/commander-ui.js"></script><script src="/research-ui.js"></script>
+<script src="/menu-ui.js"></script>
 </body>
 </html>

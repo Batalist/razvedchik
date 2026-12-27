@@ -139,6 +139,9 @@ function handle(e, live) {
     case 'Location': case 'FSDJump': case 'CarrierJump':
       here.address = String(e.SystemAddress); here.system = e.StarSystem; here.bodyId = e.BodyID ?? null; here.next = null; here.pos = e.StarPos || here.pos;
       system(e.SystemAddress, e.StarSystem);
+      // прошлые сигналы этой системы устарели; свежие игра может записать чуть раньше самого прибытия
+      { const s = system(e.SystemAddress), old = new Date(Date.parse(e.timestamp) - 120000).toISOString();
+        for (const [k, v] of s.signals || []) if (v.at < old) s.signals.delete(k); }
       break;
     case 'Loadout': here.fuelCap = (e.FuelCapacity || {}).Main || here.fuelCap; here.hull = e.HullHealth ?? here.hull; here.jump = e.MaxJumpRange || here.jump; break;
     case 'FSSDiscoveryScan': system(e.SystemAddress, e.SystemName).count = e.BodyCount; break;
@@ -216,12 +219,53 @@ function handle(e, live) {
       }
       break;
     case 'RepairAll': case 'Repair': here.hull = 1; break;
+    case 'HeatWarning': danger('heat', 'Внимание, перегрев.', 20000, live); break;
+    case 'UnderAttack': if (e.Target !== 'Fighter') danger('attack', 'Нас атакуют.', 60000, live); break;
+    case 'ShieldState': danger('shield' + e.ShieldsUp, e.ShieldsUp ? 'Щит восстановлен.' : 'Щит отключён.', 5000, live); break;
+    case 'FSSSignalDiscovered': signal(e, live); break;
   }
+}
+
+// предупреждения об опасности: не чаще заданного промежутка, иначе в бою голос не умолкнет
+const alerts = new Map();         // вид -> { at, text }
+function danger(type, text, pause, live) {
+  const last = alerts.get(type);
+  if (!live || (last && Date.now() - last.at < pause)) return;
+  alerts.set(type, { at: Date.now(), text });
+  say(text, live, 'Danger');
+}
+
+// сигналы системы из записей FSSSignalDiscovered; носители и обычные станции не нужны
+let pending = [];                 // редкие сигналы, о которых ещё не сказано
+const RARE_USS = /ValuableSalvage|AnomalousSignal|Trading|MissionTarget/i;
+function signal(e, live) {
+  const type = e.SignalType || (e.USSType ? 'USS' : e.IsStation ? 'Station' : 'Other');
+  if (/Carrier|^Station|^Outpost|NavBeacon/.test(type)) return;
+  const name = e.USSType_Localised || e.SignalName_Localised || e.SignalName || '';
+  if (!name || name.startsWith('$')) return;
+  const s = system(e.SystemAddress);
+  if (!s.signals) s.signals = new Map();
+  const key = type + '|' + name + '|' + (e.ThreatLevel ?? '');
+  const rare = type === 'Titan' || type === 'Megaship' || type === 'Codex' || (type === 'USS' && RARE_USS.test(e.USSType || ''));
+  const before = s.signals.get(key);
+  s.signals.set(key, { type, name, rare, threat: e.ThreatLevel || 0, at: e.timestamp,
+    until: e.TimeRemaining ? Date.parse(e.timestamp) + e.TimeRemaining * 1000 : 0 });
+  if (live && rare && !before) pending.push({ address: String(e.SystemAddress), name, at: Date.now() });
+}
+function signals() {
+  const s = systems.get(here.address);
+  return s && s.signals ? [...s.signals.values()].filter(x => !x.until || x.until > Date.now()).sort((a, b) => b.rare - a.rare || a.type.localeCompare(b.type)) : [];
 }
 
 // вызывается по свежему Status.json
 function tick(status, fresh) {
   here.status = status; here.statusFresh = fresh;
+  if (pending.length && Date.now() - pending[pending.length - 1].at > 1500) {
+    const names = [...new Set(pending.filter(x => x.address === here.address).map(x => x.name))];
+    pending = [];
+    if (names.length) say('Интересный сигнал в системе: ' + names.slice(0, 3).join(', ') + '.', true, 'Signals');
+  }
+  if (fresh && status && status.Flags & 0x00800000) danger('interdiction', 'Внимание, нас перехватывают.', 30000, true);
   if (status && status.Fuel) {
     const before = here.fuel;
     here.fuel = status.Fuel.FuelMain;
@@ -295,6 +339,7 @@ function view() {
   const warnings = [];
   if (fuel != null && fuel < 30) warnings.push('Топлива ' + fuel + '%: заправьтесь у звезды классов K, G, B, F, O, A, M.');
   if (here.next && here.next.star && !scoopable(here.next.star)) warnings.push('У следующей звезды (' + here.next.name + ', класс ' + here.next.star + ') не заправиться.');
+  for (const [type, a] of alerts) if (type !== 'shieldtrue' && Date.now() - a.at < 15000) warnings.push(a.text);
   if (here.hull < 0.7) warnings.push('Корпус повреждён: ' + Math.round(here.hull * 100) + '%.');
   for (const b of bodies) if (b.here && b.gravity > 1) warnings.push('Высокая гравитация на теле ' + b.name + ': ' + b.gravity.toFixed(2) + ' g.');
   const sum = list => list.reduce((a, x) => a + x.value, 0);
@@ -304,7 +349,7 @@ function view() {
     targets: targets(here.address).map(t => t.b.id), bodies, fuel, hull: Math.round(here.hull * 100), warnings, radar: radar(),
     unsold: { carto: sum([...carto.values()]), cartoBodies: carto.size, organic: sum(organic), samples: organic.length,
       list: organic.slice(-20).reverse() },
-    seek: seek(), settings
+    seek: seek(), signals: signals(), settings
   };
 }
 

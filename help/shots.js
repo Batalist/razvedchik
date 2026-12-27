@@ -13,15 +13,38 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const HIDE = "document.querySelector('#photos').style.display='none';";
 const press = text => `[...document.querySelectorAll('#ship button')].find(b => b.textContent.startsWith('${text}')).click();`;
 const pick = text => `{ const s = document.querySelector('#ship select[aria-label="Выбор корабля"]'); s.value = [...s.options].find(o => o.textContent.includes('${text}')).value; s.dispatchEvent(new Event('change')); }`;
+// виды «Кодекса» и «Карты» для README
+const DOCS = '../docs/screenshots';
+const codexTab = text => `[...document.querySelectorAll('#cxTabs button')].find(b => b.textContent.startsWith('${text}')).click();`;
+const mapMode = (scope, view) => `document.querySelector('#map [data-scope="${scope}"]').click(); document.querySelector('#map [data-view="${view}"]').click();`;
+// раскрытая карточка находки; описание и перевод подгружаются не сразу, поэтому их ждём
+const CARD = codexTab('Биология') + `(async () => {
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const family = () => [...document.querySelectorAll('#cxList .family')].find(f => f.textContent.includes('Бактерии'));
+  if (family().textContent.includes('▸')) family().click();
+  [...document.querySelectorAll('#cxList .item')].find(i => i.textContent.includes('Acies')).querySelector('.head').click();
+  for (let i = 0; i < 60; i++) {
+    await wait(500);
+    const d = document.querySelector('#cxList .detail');
+    if (d && d.querySelector('p') && !d.textContent.includes('Перевожу') && !d.textContent.includes('Загружаю')) break;
+  }
+})()`;
 // node help/shots.js ship engineer — снять только названные
 // [имя файла, вкладка, что сделать перед снимком, CSS-селектор первого и последнего блока в кадре]
 const SHOTS = [
-  ['start', 'Разведка', '', 'header', '#chart'],
+  ['start', 'Разведка', '', '#warnings', '#chart'],
   ['seek', 'Разведка', HIDE, '#seek', '#seek'],
   ['materials', 'Разведка', HIDE + "document.querySelector('#materials summary')?.click()", '#materials', '#materials'],
   ['bodies', 'Разведка', '', '#bodiesTitle', '#bodies'],
   ['codex', 'Кодекс', '', '#codex', '#codex'],
-  ['map', 'Карта', '', '#map', '#map'],
+  ['codex-geology', 'Кодекс', codexTab('Геология'), '#codex', '#codex', DOCS],
+  ['codex-civilizations', 'Кодекс', codexTab('Цивилизации'), '#codex', '#codex', DOCS],
+  ['codex-stars', 'Кодекс', codexTab('Звёзды'), '#codex', '#codex', DOCS],
+  ['codex-places', 'Кодекс', codexTab('Интересные'), '#codex', '#codex', DOCS],
+  ['codex-card', 'Кодекс', CARD, '#cxList .item:has(.detail)', '#cxList .item:has(.detail)', DOCS],
+  ['map', 'Карта', '', '#map', '#mlegend'],
+  ['map-3d', 'Карта', mapMode('galaxy', '3d'), '#map', '#mlegend', DOCS],
+  ['map-system', 'Карта', mapMode('system', '2d'), '#map', '#mlegend', DOCS],
   ['scanner', 'Сканер', '', '#scanner section:nth-of-type(1)', '#scanner section:nth-of-type(1)'],
   ['route', 'Сканер', '', '#route-card', '#scanner section:nth-of-type(3)'],
   ['voice', 'Сканер', '', '#scanner section:nth-of-type(3)', '#scanner section:nth-of-type(3)'],
@@ -32,12 +55,14 @@ const SHOTS = [
   ['engineer', 'Корабль', pick('сейчас') + press('Бортинженер'), '#ship section:has([data-ask])', '#ship [data-checks] section'],
   ['looks', 'Настройки', '', '.looks', '.looks'],
   ['settings', 'Настройки', '', '#settings section:nth-of-type(1)', '#settings section:nth-of-type(3)'],
-  ['key', 'Настройки', '', '#gstate', '#gmodel']
+  ['key', 'Настройки', '', '#gstate', '#gmodel'],
+  // обзор самой справки нужен только для README и лежит рядом с остальными его снимками
+  ['help', 'Помощь', '', '#help > *', '#help > *:nth-child(2)', DOCS]
 ];
 
 (async () => {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'rz-shots-'));
-  const edge = spawn(EDGE, ['--headless=new', '--remote-debugging-port=9335', '--user-data-dir=' + profile, 'about:blank']);
+  const edge = spawn(EDGE, ['--headless=new', '--hide-scrollbars', '--remote-debugging-port=9335', '--user-data-dir=' + profile, 'about:blank']);
   try {
     let tab;
     for (let i = 0; i < 40 && !tab; i++) { await sleep(500); try { tab = (await (await fetch('http://127.0.0.1:9335/json')).json()).find(x => x.type === 'page'); } catch {} }
@@ -46,31 +71,47 @@ const SHOTS = [
     let id = 0; const wait = {};
     ws.onmessage = e => { const m = JSON.parse(e.data); if (wait[m.id]) wait[m.id](m); };
     const cdp = (method, params) => new Promise(r => { wait[++id] = r; ws.send(JSON.stringify({ id, method, params })); });
-    const run = async expression => (await cdp('Runtime.evaluate', { expression, returnByValue: true })).result.result.value;
+    const run = async expression => (await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.result.value;
     await cdp('Page.enable');
     await cdp('Emulation.setDeviceMetricsOverride', { width: 520, height: 900, deviceScaleFactor: 1, mobile: false });
     await cdp('Page.navigate', { url: URL0 });
     await sleep(4000);
+    // название текущей системы командира в картинки не попадает
+    await run(`{ const s = document.createElement('style'); s.textContent = '#system{visibility:hidden} #cxList .detail img{display:none} [data-shot-hide]{display:none!important}'; document.head.append(s); }`);
     let current = '';
     const only = process.argv.slice(2);
-    for (const [name, title, before, from, to] of SHOTS) {
+    for (const [name, title, before, from, to, dir = '.'] of SHOTS) {
       if (only.length && !only.includes(name)) continue;
       if (title !== current) {
         current = title;
         await run(`[...document.querySelectorAll('#tabs button')].find(b => b.textContent === '${title}').click()`);
         await sleep(title === 'Разведка' ? 1000 : 4000);
       }
+      // блоки, спрятанные для прошлого снимка, возвращаются на место
+      await run(`document.querySelectorAll('[data-shot-hide]').forEach(e => e.removeAttribute('data-shot-hide'))`);
       if (before) { await run(before); await sleep(1500); }
-      const clip = await run(`(() => {
+      // шапка и меню всегда остаются в кадре: всё между меню и нужным блоком прячется
+      const measure = `(() => {
         const a = document.querySelector('${from}'), b = document.querySelector('${to}');
         if (!a || !b) return null;
-        const top = (a.closest('section') && '${from}'.startsWith('#') && a.tagName === 'H2' ? a.closest('section') : a).getBoundingClientRect().top;
-        const end = (b.closest('section') || b).getBoundingClientRect().bottom;
-        return { x: 0, y: Math.max(0, top + scrollY - 6), width: innerWidth, height: Math.min(820, end - top + 12), scale: 1 };
-      })()`);
-      if (!clip || clip.height < 40) { console.log('пропущено:', name); continue; }
+        const first = a.tagName === 'H2' ? a.closest('section') : a, last = b.closest('.item') || b.closest('section') || b;
+        const tabs = document.getElementById('tabs');
+        for (let node = first; node.parentElement && !node.parentElement.contains(tabs); node = node.parentElement)
+          for (let prev = node.previousElementSibling; prev; prev = prev.previousElementSibling)
+            if (!prev.querySelector('[data-part]')) prev.setAttribute('data-shot-hide', '');
+        scrollTo(0, 0);
+        const top = first.getBoundingClientRect().top, end = last.getBoundingClientRect().bottom;
+        return { x: 0, y: 0, width: innerWidth, height: Math.ceil(Math.min(top + ${title === 'Карта' ? 960 : 820}, end + 8)), content: end - top, scale: 1 };
+      })()`;
+      // первый замер прячет лишнее, второй берётся после того, как страница перестроится
+      await run(measure);
+      await sleep(1500);
+      const clip = await run(measure);
+      if (!clip || clip.content < 28) { console.log('пропущено:', name); continue; }
+      delete clip.content;
       const png = (await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip })).result.data;
-      fs.writeFileSync(path.join(__dirname, name + '.png'), Buffer.from(png, 'base64'));
+      // SHOTS_OUT позволяет сложить пробные снимки в другую папку, не трогая картинки проекта
+      fs.writeFileSync(path.join(process.env.SHOTS_OUT || path.join(__dirname, dir), name + '.png'), Buffer.from(png, 'base64'));
       console.log(name, Math.round(clip.height));
     }
     ws.close();

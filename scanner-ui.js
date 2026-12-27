@@ -236,8 +236,12 @@
   el('wake').checked = wake;
   const mstate = t => { el('mstate').textContent = t; };
   const ask = text => { if (text.trim()) post('/ai/ask', { text }); };
+  const aloud = () => window.helpSpeaking || Date.now() - localStorage.getItem('soloSpeaking') < 1500;
+  // галочку могли переключить в другом окне
+  addEventListener('storage', e => { if (e.key !== 'scanWake') return; wake = el('wake').checked = e.newValue === '1'; if (!wake && rec) rec.abort(); });
   function hear() {
-    if (!(wake || once) || rec || talk.speaking || window.helpSpeaking) return;          // пока штурман говорит, не слушаем
+    // откреплённое окно слушает только по кнопке, иначе вопрос уйдёт дважды
+    if (!(once || (wake && !window.solo)) || rec || talk.speaking || aloud()) return;          // пока штурман говорит, не слушаем
     if (!Recognition) { mstate('Этот браузер не умеет распознавать речь.'); wake = once = false; return; }
     rec = new Recognition();
     rec.lang = 'ru-RU'; rec.continuous = true;
@@ -256,7 +260,7 @@
     rec.onend = () => { rec = null; if (once && !wake) once = false; };
     try { rec.start(); } catch { rec = null; }
   }
-  setInterval(() => { if ((talk.speaking || window.helpSpeaking) && rec) rec.abort(); else hear(); }, 700);
+  setInterval(() => { if ((talk.speaking || aloud()) && rec) rec.abort(); else hear(); }, 700);
   el('talk').onclick = () => { once = true; mstate('Говорите…'); post('/ai/listen', { on: true }); if (rec) rec.abort(); else hear(); };
   el('wake').onchange = e => { wake = e.target.checked; localStorage.setItem('scanWake', wake ? '1' : '0'); if (!wake && rec) rec.abort(); mstate(wake ? 'Слушаю. Скажите «Разведчик, что рядом интересного».' : ''); };
   el('send').onclick = () => { ask(el('q').value); el('q').value = ''; };

@@ -7,6 +7,8 @@ settings.json
 marks.json
 overlay.json
 cubes.json
+diary.json
+research.json
 
 # скачивается программой сама: чужие данные и переводы
 codex/
