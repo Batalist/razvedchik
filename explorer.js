@@ -8,6 +8,8 @@ const { spawn } = require('child_process');
 const state = require('./state.js');
 const fuel = require('./fuel.js');
 const codex = require('./codex.js');
+const ship = require('./ship.js');
+const engineer = require('./engineer.js');
 const planets = require('./planets.js');
 const galaxy = require('./galaxy.js');
 
@@ -40,7 +42,7 @@ function read(file, live) {
   offsets.set(file, from + end + 1);
   for (const line of buf.toString('utf8', 0, end).split('\n')) {
     let e; try { e = JSON.parse(line); } catch { continue; }
-    try { state.handle(e, live); codex.handle(e); galaxy.handle(e); } catch (err) { console.error(e.event, err.message); }
+    try { state.handle(e, live); ship.handle(e); codex.handle(e); galaxy.handle(e); } catch (err) { console.error(e.event, err.message); }
   }
 }
 
@@ -189,8 +191,24 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  // разбор оснащения бортинженером: обращение к GigaChat только по кнопке
+  if (req.method === 'POST' && url.pathname === '/engineer') {
+    if (!origins.includes(req.headers.origin) || !/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 403, 'text/plain', 'нет');
+    const chunks = [];
+    let size = 0;
+    req.on('data', d => { chunks.push(d); size += d.length; if (size > 3000) req.destroy(); });
+    req.on('end', async () => {
+      try {
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) || {};
+        const found = shipFor(body.id), goal = Object.hasOwn(engineer.GOALS, body.goal) ? body.goal : 'all';
+        if (!found) return json(res, { error: 'Данных об оснащении этого корабля нет.' });
+        json(res, await engineer.ask(found.ship, found.power, goal, String(body.question || '').replace(/\s+/g, ' ').trim().slice(0, 300)));
+      } catch (err) { console.error('Бортинженер:', err.message); send(res, 400, 'text/plain', 'нет'); }
+    });
+    return;
+  }
   if (req.method !== 'GET') return send(res, 405, 'text/plain', 'нет');
-  const shot = /^\/help\/(start|seek|materials|bodies|codex|map|scanner|route|voice|looks|settings|key)\.png$/.exec(url.pathname);
+  const shot = /^\/help\/(start|seek|materials|bodies|codex|map|scanner|route|voice|ship|looks|settings|key)\.png$/.exec(url.pathname);
   if (shot) {
     res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
     return res.end(fs.readFileSync(path.join(__dirname, 'help', shot[1] + '.png')));
@@ -215,6 +233,12 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/map/system') {
     return void galaxy.system(url.searchParams.get('id') || '').then(d => json(res, d || {}), err => { console.error(err.message); json(res, {}); });
   }
+  if (url.pathname === '/engineer') {
+    const found = shipFor(url.searchParams.get('id')), goal = url.searchParams.get('goal');
+    return json(res, { checks: found ? engineer.analyse(found.ship, found.power, Object.hasOwn(engineer.GOALS, goal) ? goal : 'all') : [] });
+  }
+  if (url.pathname === '/ship') return json(res, ship.view(state.here, path.join(DIR, 'ModulesInfo.json'), url.searchParams.get('id')));
+  if (['/ship-data.js', '/ship-models.js', '/ship3d.js', '/ship-names.js', '/engineer-ui.js', '/ship-ui.js'].includes(url.pathname)) return send(res, 200, 'text/javascript; charset=utf-8', fs.readFileSync(path.join(__dirname, url.pathname.slice(1))));
   if (url.pathname === '/codex') return json(res, codex.index());
   if (url.pathname === '/codex/version') return json(res, codex.stamp());
   if (url.pathname === '/codex/entry') return json(res, codex.detail(url.searchParams.get('id') || '') || {});
@@ -240,6 +264,12 @@ const server = http.createServer((req, res) => {
   }
   send(res, 404, 'text/plain', 'нет');
 });
+
+// свой корабль с оснащением; пустые модели из списка всех кораблей не разбираются
+function shipFor(id) {
+  const d = ship.view(state.here, path.join(DIR, 'ModulesInfo.json'), id == null || id === '' ? null : String(id));
+  return d.ship && !d.catalog && d.ship.modules.length ? { ship: d.ship, power: d.power } : null;
+}
 
 // строка для плашки: куда прыгать за топливом
 function fuelLine() {

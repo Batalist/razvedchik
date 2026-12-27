@@ -11,6 +11,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // снимки игроков в картинки справки не попадают, а пока грузятся, ещё и сдвигают страницу
 const HIDE = "document.querySelector('#photos').style.display='none';";
+const press = text => `[...document.querySelectorAll('#ship button')].find(b => b.textContent.startsWith('${text}')).click();`;
+const pick = text => `{ const s = document.querySelector('#ship select[aria-label="Выбор корабля"]'); s.value = [...s.options].find(o => o.textContent.includes('${text}')).value; s.dispatchEvent(new Event('change')); }`;
+// node help/shots.js ship engineer — снять только названные
 // [имя файла, вкладка, что сделать перед снимком, CSS-селектор первого и последнего блока в кадре]
 const SHOTS = [
   ['start', 'Разведка', '', 'header', '#chart'],
@@ -22,6 +25,11 @@ const SHOTS = [
   ['scanner', 'Сканер', '', '#scanner section:nth-of-type(1)', '#scanner section:nth-of-type(1)'],
   ['route', 'Сканер', '', '#route-card', '#scanner section:nth-of-type(3)'],
   ['voice', 'Сканер', '', '#scanner section:nth-of-type(3)', '#scanner section:nth-of-type(3)'],
+  ['ship', 'Корабль', '', '#ship section:has(canvas)', '#ship section:has(canvas)'],
+  ['shipinfo', 'Корабль', '', '#ship section:has(.sbar)', '#ship section:has(.sbar)'],
+  ['holds', 'Корабль', press('Внутри'), '#ship section:has(canvas)', '#ship section:has(canvas)'],
+  ['catalog', 'Корабль', pick('Anaconda') + press('Снаружи'), '#ship section:has(canvas)', '#ship section:has(canvas)'],
+  ['engineer', 'Корабль', pick('сейчас') + press('Бортинженер'), '#ship section:has([data-ask])', '#ship [data-checks] section'],
   ['looks', 'Настройки', '', '.looks', '.looks'],
   ['settings', 'Настройки', '', '#settings section:nth-of-type(1)', '#settings section:nth-of-type(3)'],
   ['key', 'Настройки', '', '#gstate', '#gmodel']
@@ -44,7 +52,9 @@ const SHOTS = [
     await cdp('Page.navigate', { url: URL0 });
     await sleep(4000);
     let current = '';
+    const only = process.argv.slice(2);
     for (const [name, title, before, from, to] of SHOTS) {
+      if (only.length && !only.includes(name)) continue;
       if (title !== current) {
         current = title;
         await run(`[...document.querySelectorAll('#tabs button')].find(b => b.textContent === '${title}').click()`);
