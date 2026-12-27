@@ -7,12 +7,12 @@
 const Avatar = (() => {
   const TAU = Math.PI * 2;
   const STYLES = [
-    { name: 'Океан' },
-    { name: 'Монолит' },
-    { name: 'Позитрон' },
-    { name: 'Спираль' },
-    { name: 'Киберпризрак' },
-    { name: 'Триада' }
+    { name: 'Океан', trait: 'задумчивый и чуткий' },
+    { name: 'Монолит', trait: 'невозмутимый и вежливый' },
+    { name: 'Позитрон', trait: 'логичный и заботливый' },
+    { name: 'Спираль', trait: 'вдохновенная и светлая' },
+    { name: 'Киберпризрак', trait: 'ироничная и дерзкая' },
+    { name: 'Триада', trait: 'осторожный стратег' }
   ];
   const sin = (t, k, p = 0) => Math.sin(TAU * t * k + p);
   const rnd = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };

@@ -9,14 +9,14 @@ const FILE = path.join(__dirname, 'settings.json');
 // true/false — переключатель; [значение, минимум, максимум] — число; строка — цвет #rrggbb
 const SPEC = {
   voice: true, speaker: [5, 0, 5], rate: [1, 0.5, 1.5], volume: [100, 0, 100],
-  sayBio: true, sayScan: true, sayFuel: true, sayHull: true, sayDanger: true, saySignals: true, sayPlace: true,
+  sayBio: true, sayScan: true, sayFuel: true, sayHull: true, sayDanger: true, saySignals: true, sayPlace: true, sayCodex: true, diaryAI: true, sayHello: true, sayNews: true, newsAfter: [4, 1, 30],
   overlay: true, overlaySize: [17, 12, 30], overlayOpacity: [70, 0, 100], overlayReset: [0, 0, 1e9],
   targetPlate: true, sayTarget: true,
   targetColor: '#ffffff', targetPoiColor: '#4d8dff', targetBg: '#000000', targetOpacity: [70, 0, 100],
   minPlanet: [500000, 0, 1e9], minBio: [7000000, 0, 1e9],
   autoFuel: [30, 0, 80], farJumps: [3, 1, 50],
   tips: true, tipDelay: [120, 0, 2000],
-  scanRadius: [50, 0, 200], scanEvery: [2, 0, 60], sayRadar: true, jokes: true, avatar: true, avatarStyle: [0, 0, 5]
+  scanRadius: [50, 0, 200], scanEvery: [2, 0, 60], sayRadar: true, jokes: true, jokeEvery: [4, 1, 30], persona: true, avatar: true, avatarStyle: [0, 0, 5]
 };
 const defaults = Object.fromEntries(Object.entries(SPEC).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
 const values = { ...defaults };

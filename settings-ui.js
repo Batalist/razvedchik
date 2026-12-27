@@ -26,17 +26,18 @@
     #settings .looks{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-top:8px}
     #settings .look{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 6px;background:radial-gradient(circle at 50% 35%,#1b2740,#070b14 75%);border:1px solid var(--line);border-radius:12px;color:#e8eef8;cursor:pointer;text-align:center}
     #settings .look canvas{width:120px;height:120px;pointer-events:none}
-    #settings .look b{pointer-events:none}
+    #settings .look b,#settings .look small{pointer-events:none;text-align:center}
     #settings .look[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent),0 0 18px rgba(255,154,46,.35)}
     #gkey{flex:1;min-width:200px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 10px;font:inherit}
     #settings select[data-s]{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font:inherit}
     #obsurl{flex:1 1 100%;min-width:0;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font:inherit}
     #gmodel{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font:inherit;max-width:100%}
   </style>` +
-    card('Голос', check('voice', 'Голосовые подсказки') + '<label class="srow"><span>Голос</span><select data-s="speaker"><option value="5">Ксения, вариант 2</option><option value="4">Ксения</option><option value="3">Бая</option><option value="1">Айдар (мужской)</option><option value="2">Евгений (мужской)</option><option value="0">Голос Windows</option></select></label><div id="vstate" class="dim"></div>' + range('volume', 'Громкость', 0, 100, 5, '%') + range('rate', 'Скорость речи', 0.5, 1.5, 0.1, '') +
-      '<div class="dim" style="margin-top:8px">Что озвучивать:</div>' + check('sayPlace', 'Интересное место при входе в систему (говорится первым)') + check('sayBio', 'Сбор образцов: замеры, дистанция, готовый образец') + check('sayScan', 'Сканирование: что стоит посетить и где жизнь') +
+    card('Голос', check('voice', 'Голосовые подсказки') + '<label class="srow"><span>Голос</span><select data-s="speaker"><option value="5">Ксения, вариант 2</option><option value="4">Ксения</option><option value="3">Бая</option><option value="1">Айдар (мужской)</option><option value="2">Евгений (мужской)</option><option value="0">Голос Windows</option></select></label><div id="vstate" class="dim"></div><div class="dim">Пока включены характеры, нейроголос зависит от облика штурмана. «Голос Windows» действует всегда.</div>' + range('volume', 'Громкость', 0, 100, 5, '%') + range('rate', 'Скорость речи', 0.5, 1.5, 0.1, '') +
+      '<div class="dim" style="margin-top:8px">Что озвучивать:</div>' + check('sayPlace', 'Интересное место при входе в систему (говорится первым)') + check('sayHello', 'Приветствие при входе в игру') + '<div class="sbtn"><button data-act="hello">Поздороваться сейчас</button></div>' + check('sayNews', 'Новости GalNet, когда долго тихо') + number('newsAfter', 'Начинать после тишины', 1, 30, 1, 1, 'мин') +
+      '<div class="dim">Штурман пересказывает свежие новости и комментирует их в своём характере, каждую один раз. Нужен ключ GigaChat.</div>' + check('sayBio', 'Сбор образцов: замеры, дистанция, готовый образец') + check('sayScan', 'Сканирование: что стоит посетить и где жизнь') +
       check('sayFuel', 'Топливо и заправка') + check('sayHull', 'Повреждения корпуса') +
-      check('sayDanger', 'Опасность: перегрев, атака, перехват, щит') + check('saySignals', 'Редкие сигналы в системе') +
+      check('sayDanger', 'Опасность: перегрев, атака, перехват, щит') + check('saySignals', 'Редкие сигналы в системе') + check('sayCodex', 'Кодекс: что нового можно найти и где ваши цели') +
       '<div class="sbtn"><button data-act="test">Проверить голос</button></div><div class="dim">Голос звучит, только пока работает плашка.</div>') +
     card('Плашка поверх игры', check('overlay', 'Показывать плашку') + range('overlaySize', 'Размер текста', 12, 30, 1, ' пт') + range('overlayOpacity', 'Плотность фона', 0, 100, 5, '%') +
       '<div class="sbtn"><button data-act="overlay">Запустить плашку</button><button data-act="place">Вернуть на место</button></div><div class="dim">Переместить плашку мышью можно через значок «Разведчика» рядом с часами.</div>') +
@@ -50,10 +51,10 @@
     card('Советы по планетам', number('minPlanet', 'Советовать картографию от', 0, 1000, 0.1, 1e6, 'млн кр') + number('minBio', 'Советовать биологию от', 0, 1000, 1, 1e6, 'млн кр') +
       '<p class="dim">Суммы — оценка по формулам сообщества, прогноз биологии — вероятные виды, а не гарантия.</p>') +
     card('Сканер и штурман', range('scanRadius', 'Радиус сканера', 0, 200, 5, ' св. лет') + check('sayRadar', 'Рассказывать о находках после прыжка') +
-      number('scanEvery', 'Рассказывать не чаще, чем раз в', 0, 60, 1, 1, 'мин') + check('jokes', 'Штурман может шутить') + check('avatar', 'Показывать штурмана на экране, когда он слушает или говорит') +
+      number('scanEvery', 'Рассказывать не чаще, чем раз в', 0, 60, 1, 1, 'мин') + check('diaryAI', 'Дневник: комментарий штурмана и пересказ новостей добавлять самому (через GigaChat)') + check('jokes', 'Штурман может шутить') + number('jokeEvery', 'Отдельная шутка не чаще, чем раз в', 1, 30, 1, 1, 'мин') + check('avatar', 'Показывать штурмана на экране, когда он слушает или говорит') +
       '<div class="dim">0 св. лет выключает сканер. Фигура поверх игры появляется, пока работает плашка.</div>') +
-    card('Облик штурмана', '<div class="dim">Шесть обликов по мотивам известных писателей фантастики, которые не нуждаются в представлении. Выбранный показывает, как он слушает, думает и говорит.</div><div class="looks">' +
-      Avatar.STYLES.map((s, i) => '<button type="button" class="look" data-look="' + i + '" aria-pressed="false"><canvas width="240" height="240"></canvas><b>' + s.name + '</b></button>').join('') + '</div>') +
+    card('Облик штурмана', '<div class="dim">У каждого облика свой характер и голос. Выбранный штурман представится и покажет, как он слушает, думает и говорит.</div>' + check('persona', 'Свой характер и голос у каждого облика') + '<div class="looks">' +
+      Avatar.STYLES.map((s, i) => '<button type="button" class="look" data-look="' + i + '" aria-pressed="false"><canvas width="240" height="240"></canvas><b>' + s.name + '</b><small class="dim" style="display:block">' + s.trait + '</small></button>').join('') + '</div>') +
     card('ИИ-штурман (GigaChat)', '<div id="gstate" role="status">Загружаю...</div>' +
       '<div class="sbtn"><input type="password" id="gkey" maxlength="600" placeholder="Ключ авторизации (Authorization Key)" aria-label="Ключ GigaChat" autocomplete="off"><button data-act="gsave">Сохранить ключ</button></div>' +
       '<div class="sbtn"><button data-act="gcheck">Проверить связь</button><button data-act="gremove">Удалить ключ</button></div>' +
@@ -167,6 +168,7 @@
     if (!act) return;
     if (['gsave', 'gcheck', 'gremove'].includes(act)) return gcall(act);
     try {
+      if (act === 'hello') note((await fetch('/hello', { method: 'POST' })).ok ? 'Штурман готовит приветствие.' : 'Поздороваться получится, когда вы в игре и голос включён.');
       if (act === 'export') await save();
       if (act === 'import') document.getElementById('sfile').click();
       if (act === 'obscopy') { const f = document.getElementById('obsurl'); f.select(); await navigator.clipboard.writeText(f.value).catch(() => document.execCommand('copy')); note('Адрес скопирован.'); }

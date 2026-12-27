@@ -18,7 +18,8 @@ let sample = null;                // { address, bodyId, genus, species, points: 
 let settings = { minPlanet: 500000, minBio: 7000000 };
 
 // kind — раздел озвучки, который можно выключить в настройках
-const speak = text => { said.push({ seq: ++seq, text }); if (said.length > 50) said.shift(); };
+let spoke = 0;
+const speak = text => { spoke = Date.now(); said.push({ seq: ++seq, text }); if (said.length > 50) said.shift(); };
 let held = null;                  // фразы, которые ждут рассказа об интересном месте
 const say = (text, live, kind) => {
   if (!live || !text || settings['say' + kind] === false) return;
@@ -382,7 +383,7 @@ const localStar = () => {
 };
 
 module.exports = {
-  handle, tick, view, here, say, first, scoopable, localStar,
+  handle, tick, view, here, say, first, spokenAt: () => spoke, scoopable, localStar,
   setSettings: s => Object.assign(settings, s),
   since: after => ({ seq, say: after < 0 ? [] : said.filter(x => x.seq > after).map(x => x.text) }),
   lines: () => {

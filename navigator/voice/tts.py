@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Свободно для некоммерческого использования, см. файл LICENSE.
 """Нейросетевой голос штурмана (Silero, CC BY-NC-SA 4.0). Работает на этом компьютере, текст никуда не уходит.
-Читает из stdin строки JSON {id, text, speaker, out}, пишет WAV и отвечает строкой JSON."""
+Читает из stdin строки JSON {id, text, speaker, rate, pitch, out}, пишет WAV и отвечает строкой JSON."""
 import array
 import json
 import os
@@ -34,11 +34,24 @@ def chunks(text, limit=700):
     return [c for c in out if re.search('[а-яё]', c, re.I)]
 
 
-def speak(model, text, speaker, path):
+def say(model, chunk, speaker, rate, pitch):
+    args = dict(speaker=speaker, sample_rate=RATE, put_accent=True, put_yo=True)
+    attrs = ''.join(' %s="%s"' % (k, v) for k, v in (('rate', rate), ('pitch', pitch)) if v)
+    if attrs:
+        try:
+            return model.apply_tts(ssml_text='<speak><prosody%s>%s</prosody></speak>' % (attrs, chunk.replace('&', ' и ')), **args)
+        except Exception as err:  # если разметка не принята, читаем обычным голосом
+            print(err, file=sys.stderr)
+    return model.apply_tts(text=chunk, **args)
+
+
+def speak(model, text, speaker, path, rate='', pitch=''):
     samples = array.array('h')
     pause = [0] * (RATE // 5)
     for chunk in chunks(prepare(text)):
-        audio = model.apply_tts(text=chunk, speaker=speaker, sample_rate=RATE, put_accent=True, put_yo=True)
+        audio = say(model, chunk, speaker, rate, pitch)
+        # громкость выше предела дала бы хрип: такую фразу целиком делаем чуть тише
+        audio = audio / max(1.0, float(audio.abs().max()) / 0.98)
         samples.extend((audio.clamp(-1, 1) * 32767).to(torch.int16).tolist())
         samples.extend(pause)
     if not samples:
@@ -71,7 +84,7 @@ def main():
         job = {}
         try:
             job = json.loads(line)
-            seconds = speak(model, job['text'], job['speaker'], job['out'])
+            seconds = speak(model, job['text'], job['speaker'], job['out'], job.get('rate', ''), job.get('pitch', ''))
             print(json.dumps({'id': job['id'], 'seconds': seconds}), flush=True)
         except Exception as err:  # одна неудачная фраза не должна ронять голос
             print(json.dumps({'id': job.get('id'), 'error': str(err)}), flush=True)

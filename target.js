@@ -8,6 +8,8 @@ const fs = require('fs'), path = require('path');
 const state = require('./state.js');
 const codex = require('./codex.js');
 const sites = require('./sites.js');
+const extra = require('./codex-extra.js');
+const { values: config } = require('./settings.js');
 const galaxy = require('./galaxy.js');
 const gigachat = require('./navigator/gigachat.js');
 const { TOOLS } = require('./research-sources.js');
@@ -242,6 +244,12 @@ function lines() {
       const nextStar = state.here.next && state.here.next.name === t.raw && state.here.next.star;
       out.push('Другая система' + (nextStar ? ' · звезда класса ' + nextStar + (state.scoopable(nextStar) ? ', можно заправиться' : ', не заправиться') : ''));
     } else out.push('Объект в этой системе');
+  }
+  // подсказка Кодекса для тела этой системы
+  if (!t.key.startsWith('ship:') && here(t) && config.sayCodex) {
+    const b = body(t), s = system(t);
+    const hint = b && s ? extra.onBody(t.raw.startsWith(s.name) ? t.raw.slice(s.name.length).trim() || 'главная' : t.raw) : '';
+    if (hint) out.push(hint);
   }
   const found = memory.facts[factKey(t)];
   if (found && found.fact) out.push('Интересно: ' + found.fact);

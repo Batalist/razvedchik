@@ -7,7 +7,6 @@
 const fs = require('fs'), path = require('path'), os = require('os');
 const { spawn } = require('child_process');
 
-const SPEAKERS = ['', 'aidar', 'eugene', 'baya', 'kseniya', 'xenia'];   // 0 — голос Windows
 const DIR = path.join(os.tmpdir(), 'razvedchik-voice-' + (process.env.PORT || 8766));
 let proc = null, ready = false, failed = '', nextId = 0, waiting = [], current = null, done = [], timer = null;
 
@@ -62,15 +61,15 @@ function next() {
   proc.stdin.write(JSON.stringify(current) + '\n');
 }
 
-// speaker — номер из настроек; возвращает false, если читать должен голос Windows
-function push(texts, speaker) {
-  if (!SPEAKERS[speaker]) return false;
+// v — { speaker, rate, pitch }; возвращает false, если читать должен голос Windows
+function push(texts, v) {
+  if (!v.speaker) return false;
   start();
   // пока модель загружается, читает голос Windows — подсказки не должны опаздывать
   if (!ready) return false;
   for (const text of texts) {
     const id = ++nextId;
-    waiting.push({ id, text, speaker: SPEAKERS[speaker], out: path.join(DIR, id + '.wav') });
+    waiting.push({ id, text, ...v, out: path.join(DIR, id + '.wav') });
   }
   next();
   return true;
@@ -88,18 +87,18 @@ function take() {
 const clear = () => { waiting = waiting.filter(j => j.resolve); done = []; };
 
 // отдельная фраза для окна программы (справка): путь к WAV или null; undefined — голос ещё загружается
-function synth(text, speaker) {
-  if (!SPEAKERS[speaker]) return Promise.resolve(null);
+function synth(text, v) {
+  if (!v.speaker) return Promise.resolve(null);
   start();
   if (failed) return Promise.resolve(null);
   if (!ready) return Promise.resolve(undefined);
   return new Promise(resolve => {
     const id = ++nextId;
-    waiting.push({ id, text, speaker: SPEAKERS[speaker], out: path.join(DIR, 'help-' + id + '.wav'), resolve });
+    waiting.push({ id, text, ...v, out: path.join(DIR, 'help-' + id + '.wav'), resolve });
     next();
   });
 }
-const status = speaker => !SPEAKERS[speaker] ? 'Говорит голос Windows.' : failed ? 'Нейроголос недоступен, говорит голос Windows: ' + failed : ready ? 'Нейроголос готов.' : 'Нейроголос загружается...';
+const status = v => !v.speaker ? 'Говорит голос Windows.' : failed ? 'Нейроголос недоступен, говорит голос Windows: ' + failed : ready ? 'Нейроголос готов.' : 'Нейроголос загружается...';
 const retry = () => { failed = ''; };
 
 process.on('exit', () => { if (proc) proc.kill(); });

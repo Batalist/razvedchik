@@ -196,5 +196,5 @@ function watch(dir, force) {
 module.exports = {
   CATS, watch,
   view: (dir, seen) => ({ v: version, busy, error, here: state.here.pos || null, system: state.here.system, route: route(dir), ...(seen === version ? {} : { data: result }) }),
-  ask: navigator.ask, talk: navigator.talk, listen: navigator.listen, speaking: navigator.speaking
+  ask: navigator.ask, talk: navigator.talk, listen: navigator.listen, speaking: navigator.speaking, note: navigator.note
 };

@@ -7,6 +7,7 @@
 const fs = require('fs'), path = require('path');
 const bio = require('./bio.js');
 const state = require('./state.js');
+const regions = require('./codex-regions.js');
 
 const DIR = path.join(__dirname, 'codex');
 const file = n => path.join(DIR, n + '.json');
@@ -24,6 +25,10 @@ const visited = new Set();
 const seenAt = new Map();      // EntryID или вид -> системы, где это встречалось
 const names = new Map();       // SystemAddress -> название
 const coords = new Map();      // название -> координаты
+const inRegion = new Map();    // EntryID -> номера регионов, где запись открыта
+const feed = [];               // открытия по порядку, для ленты
+let lastRegion = 0;
+regions.onReady(() => { version++; });
 
 function note(key, system) {
   if (!system) return;
@@ -34,7 +39,18 @@ function note(key, system) {
 function handle(e) {
   if (e.StarSystem && e.SystemAddress) names.set(e.SystemAddress, e.StarSystem);
   if (e.StarSystem && e.StarPos) coords.set(e.StarSystem, e.StarPos);
-  if (e.event === 'CodexEntry') note(e.EntryID, e.System);
+  if (e.event === 'CodexEntry') {
+    note(e.EntryID, e.System);
+    const no = Number((/RegionName_(\d+)/.exec(e.Region) || [])[1]) || 0;
+    if (no) {
+      lastRegion = no;
+      if (!inRegion.has(e.EntryID)) inRegion.set(e.EntryID, new Set());
+      if (!inRegion.get(e.EntryID).has(no)) { inRegion.get(e.EntryID).add(no); version++; }
+    }
+    feed.push({ at: e.timestamp, id: e.EntryID, name: e.Name_Localised || e.Name, system: e.System, region: no,
+      isNew: !!e.IsNewEntry, traits: !!e.NewTraitsDiscovered, voucher: e.VoucherAmount || 0 });
+    if (feed.length > 2000) feed.splice(0, feed.length - 1500);
+  }
   if (e.event === 'ScanOrganic') note(e.Species, names.get(e.SystemAddress));
   if (e.event === 'CodexEntry') {
     const old = mine.get(e.EntryID);
@@ -112,6 +128,7 @@ async function update() {
     wiki = next; save('wiki', wiki);
 
     updated = new Date().toISOString().slice(0, 10); save('updated', updated);
+    regions.ensure(true);
     status = 'Скачиваю каталог интересных мест...';
     version++;
     await updatePlaces();
@@ -169,6 +186,7 @@ const placesState = () => ({ error: placesError, loading: !!placesLoading, retry
 
 // при запуске докачиваем то, чего ещё нет
 function start() {
+  regions.ensure();
   if (!ref) update();
   else if (!poi.length) updatePlaces();
 }
@@ -199,7 +217,7 @@ function entries() {
   const out = new Map(), known = new Set();
   const add = (group, family, species, variant) => {
     const id = group + '|' + species;
-    if (!out.has(id)) out.set(id, { id, group, family, en: species, ru: '', variants: [], value: 0, image: '', found: null, systems: new Set() });
+    if (!out.has(id)) out.set(id, { id, group, family, en: species, ru: '', variants: [], value: 0, image: '', found: null, systems: new Set(), regions: new Set(), can: new Set() });
     const s = out.get(id);
     if (variant) s.variants.push(variant);
     return s;
@@ -207,11 +225,15 @@ function entries() {
   for (const x of ref || []) {
     known.add(x.id);
     const m = mine.get(x.id);
-    const s = add(groupOf(x), pageOf(x.cls) || 'Прочее', speciesOf(x.en), { name: x.en.includes(' - ') ? x.en.split(' - ')[1] : '', found: !!m });
+    const s = add(groupOf(x), pageOf(x.cls) || 'Прочее', speciesOf(x.en), { name: x.en.includes(' - ') ? x.en.split(' - ')[1] : '', found: !!m, image: x.image || '', regions: [...(inRegion.get(x.id) || [])] });
+    for (const no of regions.of(x.id)) s.can.add(no);
+    for (const no of inRegion.get(x.id) || []) s.regions.add(no);
     s.value = s.value || x.reward || 0;
     if (x.image && (!s.image || m)) s.image = x.image;
     const taken = [...sampled].find(([k]) => x.key.startsWith(bare(k) + '_'));
     for (const key of [x.id, taken && taken[0]]) for (const name of seenAt.get(key) || []) s.systems.add(name);
+    // замеры без записи Кодекса относим к региону по координатам системы
+    for (const name of (taken && seenAt.get(taken[0])) || []) { const no = regions.at(coords.get(name)); if (no) s.regions.add(no); }
     if (m || taken) {
       s.ru = s.ru || (taken ? taken[1] : m.name.replace(/ - .*$/, ''));
       if (!s.found || (m && m.date < s.found.date)) s.found = m ? { system: m.system, region: m.region, date: m.date } : { system: '', region: '', date: '9999' };
@@ -223,9 +245,11 @@ function entries() {
     const s = add(/StellarBodies/.test(m.category) ? 'astro' : group, m.sub, m.name, null);
     s.ru = m.name;
     for (const name of seenAt.get(m.id) || []) s.systems.add(name);
+    for (const no of inRegion.get(m.id) || []) s.regions.add(no);
+    for (const no of regions.of(m.id)) s.can.add(no);
     s.found = { system: m.system, region: m.region, date: m.date };
   }
-  return [...out.values()].map(s => ({ ...s, systems: [...s.systems].sort(), cond: s.group === 'bio' ? conditions(s.en) : '',
+  return [...out.values()].map(s => ({ ...s, systems: [...s.systems].sort(), regions: [...s.regions], can: [...new Set([...s.can, ...s.regions])], cond: s.group === 'bio' ? conditions(s.en) : '',
     found: s.found && (s.found.date === '9999' ? { ...s.found, date: '' } : s.found) }))
     .sort((a, b) => a.family.localeCompare(b.family) || a.en.localeCompare(b.en));
 }
@@ -244,8 +268,9 @@ function closest(systems) {
 
 function index() {
   return { version, updated, status, busy, catalog: placesState(), system: state.here.system,
+    region: region(), regionNames: regions.names(),
     entries: entries().map(e => ({ ...e, ...closest(e.systems) })),
-    places: poi.map(p => ({ id: p.id, name: p.name, type: p.type, region: p.region, system: p.system, summary: p.summary,
+    places: poi.map(p => ({ id: p.id, name: p.name.replace(/â€™/g, '’'), type: p.type, region: p.region, system: p.system, summary: p.summary,
       distance: distance(p.coords, state.here.pos), visited: visited.has(p.system) })) };
 }
 
@@ -323,6 +348,10 @@ function photo(genus, species) {
   return best ? best.image : '';
 }
 
-const stamp = () => ({ version, status, updated, system: state.here.system });
+const stamp = () => ({ version, status, updated, system: state.here.system, region: region() });
+// регион, где сейчас корабль; без координат — тот, где была последняя запись
+const region = () => regions.at(state.here.pos) || lastRegion;
+const changed = () => { version++; };
+const history = () => ({ regionNames: regions.names(), list: [...feed].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 60) });
 const places = () => poi;
-module.exports = { photo, places, handle, start, update, updatePlaces, index, detail, translate, stamp };
+module.exports = { entries, region, changed, history, pageOf, photo, places, handle, start, update, updatePlaces, index, detail, translate, stamp };

@@ -11,6 +11,10 @@ diary.json
 research.json
 plan.json
 target-info.json
+news-told.json
+greet.json
+jokes.json
+codex-goals.json
 portrait-*.jpg
 
 # скачивается программой сама: чужие данные и переводы

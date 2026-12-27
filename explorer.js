@@ -8,6 +8,7 @@ const { spawn } = require('child_process');
 const state = require('./state.js');
 const fuel = require('./fuel.js');
 const codex = require('./codex.js');
+const extra = require('./codex-extra.js');
 const ship = require('./ship.js');
 const { SHIP_DATA } = require('./ship-data.js');
 const engineer = require('./engineer.js');
@@ -30,6 +31,10 @@ const sites = require('./sites.js');
 const scanner = require('./scanner.js');
 const gigachat = require('./navigator/gigachat.js');
 const voice = require('./navigator/voice');
+const persona = require('./navigator/persona.js');
+const news = require('./navigator/news.js');
+const greet = require('./navigator/greet.js');
+const jokes = require('./navigator/jokes.js');
 const config = settings.values;
 state.setSettings(config);
 
@@ -52,7 +57,7 @@ function read(file, live) {
   offsets.set(file, from + end + 1);
   for (const line of buf.toString('utf8', 0, end).split('\n')) {
     let e; try { e = JSON.parse(line); } catch { continue; }
-    try { state.handle(e, live); target.arrival(e, live); ship.handle(e); codex.handle(e); galaxy.handle(e); materials.handle(e); diary.handle(e); commander.handle(e); research.handle(e, live); plan.handle(e, live); target.handle(e, live); } catch (err) { console.error(e.event, err.message); }
+    try { state.handle(e, live); target.arrival(e, live); ship.handle(e); codex.handle(e); galaxy.handle(e); materials.handle(e); diary.handle(e); commander.handle(e); research.handle(e, live); plan.handle(e, live); target.handle(e, live); news.handle(e, live); greet.handle(e); jokes.handle(e, live); } catch (err) { console.error(e.event, err.message); }
   }
 }
 
@@ -91,6 +96,7 @@ setInterval(() => {
     fuel.watch(DIR);
     planets.watch();
     scanner.watch(DIR);
+    extra.watch();
   } catch (err) { console.error(err.message); }
 }, 700);
 
@@ -113,6 +119,15 @@ const server = http.createServer((req, res) => {
     if (url.pathname === '/codex/places') { req.resume(); codex.updatePlaces(); return json(res, {}); }
     let body = '';
     req.on('data', d => { body += d; if (body.length > 2000) req.destroy(); });
+    if (url.pathname === '/codex/goal' || url.pathname === '/codex/near') {
+      req.on('end', async () => {
+        try {
+          const data = JSON.parse(body) || {};
+          json(res, url.pathname === '/codex/goal' ? extra.setGoal(String(data.id), data.on === true) : await extra.near(String(data.id)));
+        } catch (err) { console.error(err.message); send(res, 400, 'text/plain', 'нет'); }
+      });
+      return;
+    }
     req.on('end', async () => {
       try { json(res, await codex.translate(String(JSON.parse(body).id)) || {}); }
       catch (err) { console.error(err.message); json(res, {}); }
@@ -135,10 +150,13 @@ const server = http.createServer((req, res) => {
     req.on('data', d => { body += d; if (body.length > 2000) req.destroy(); });
     req.on('end', () => {
       let s; try { s = JSON.parse(body) || {}; } catch { return send(res, 400, 'text/plain', 'нет'); }
-      const before = config.speaker;
+      const before = persona.voice(), look = config.avatarStyle + ':' + config.persona;
       settings.save(s);
       state.setSettings(config);
-      if (config.speaker !== before) { voice.clear(); voice.retry(); if (config.speaker) voice.start(); }
+      const after = persona.voice();
+      if (JSON.stringify(after) !== JSON.stringify(before)) { voice.clear(); voice.retry(); if (after.speaker) voice.start(); }
+      // выбранный штурман представляется
+      if (look !== config.avatarStyle + ':' + config.persona && config.voice) state.say(persona.current().hello, true);
       json(res, config);
     });
     return;
@@ -161,10 +179,15 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  if (req.method === 'POST' && url.pathname === '/hello') {
+    if (!origins.includes(req.headers.origin)) return send(res, 403, 'text/plain', 'нет');
+    req.resume();
+    return greet.greet() ? json(res, {}) : send(res, 409, 'text/plain', 'нет');
+  }
   if (req.method === 'POST' && (url.pathname === '/settings/test' || url.pathname === '/settings/overlay')) {
     if (!origins.includes(req.headers.origin)) return send(res, 403, 'text/plain', 'нет');
     req.resume();
-    if (url.pathname === '/settings/test') state.say('Проверка голоса. Разведчик на связи.', true);
+    if (url.pathname === '/settings/test') state.say(persona.current().hello, true);
     else startOverlay();
     return json(res, {});
   }
@@ -193,6 +216,7 @@ const server = http.createServer((req, res) => {
       let body = {};
       try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')) || {}; } catch {}
       if (url.pathname === '/scan/now') scanner.watch(DIR, true);
+      if (url.pathname !== '/scan/now') news.touch();
       if (url.pathname === '/ai/ask') scanner.ask(body.text).catch(err => console.error(err.message));
       if (url.pathname === '/ai/listen') scanner.listen(body.on === true);
       json(res, {});
@@ -208,7 +232,7 @@ const server = http.createServer((req, res) => {
     req.on('end', async () => {
       try {
         const text = String(JSON.parse(Buffer.concat(chunks).toString('utf8')).text || '').slice(0, 1000);
-        const file = text && await voice.synth(text, config.speaker);
+        const file = text && await voice.synth(text, persona.voice());
         if (file === undefined) return send(res, 503, 'text/plain', 'голос загружается');
         if (!file) return send(res, 409, 'text/plain', 'нет нейроголоса');
         const wav = fs.readFileSync(file);
@@ -240,13 +264,13 @@ const server = http.createServer((req, res) => {
     if (!origins.includes(req.headers.origin) || !/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 403, 'text/plain', 'нет');
     const chunks = [];
     let size = 0;
-    req.on('data', d => { chunks.push(d); size += d.length; if (size > 40000) req.destroy(); });
+    req.on('data', d => { chunks.push(d); size += d.length; if (size > 200000) req.destroy(); });
     req.on('end', async () => {
       try {
         const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) || {};
         if (url.pathname === '/diary/save') return json(res, diary.save(body));
         if (url.pathname === '/diary/delete') return json(res, diary.remove(String(body.id)));
-        if (url.pathname === '/diary/summary') return json(res, await diary.summary(body.text));
+        if (url.pathname === '/diary/extra') return json(res, await diary.extra(String(body.period), body.again === true));
         send(res, 404, 'text/plain', 'нет');
       } catch (err) { console.error('Дневник:', err.message); json(res, { error: 'Не получилось: проверьте файл diary.json.' }); }
     });
@@ -356,6 +380,7 @@ const server = http.createServer((req, res) => {
   }
   if (url.pathname === '/help-ui.js') return send(res, 200, 'text/javascript', fs.readFileSync(path.join(__dirname, 'help-ui.js')));
   if (url.pathname === '/') return send(res, 200, 'text/html', fs.readFileSync(path.join(__dirname, 'index.html')));
+  if (url.pathname === '/codex-icons.js') return send(res, 200, 'text/javascript', fs.readFileSync(path.join(__dirname, 'codex-icons.js')));
   if (url.pathname === '/codex-ui.js') return send(res, 200, 'text/javascript', fs.readFileSync(path.join(__dirname, 'codex-ui.js')));
   if (url.pathname === '/galaxy-ui.js') return send(res, 200, 'text/javascript', fs.readFileSync(path.join(__dirname, 'galaxy-ui.js')));
   if (url.pathname === '/license') return send(res, 200, 'text/plain; charset=utf-8', fs.readFileSync(path.join(__dirname, 'LICENSE')));
@@ -366,7 +391,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/scan') return json(res, scanner.view(DIR, Number(url.searchParams.get('v') ?? -1)));
   if (url.pathname === '/gigachat') return json(res, gigachat.info());
   if (url.pathname === '/ai/state') return json(res, scanner.talk());
-  if (url.pathname === '/settings') return json(res, { values: config, voice: voice.status(config.speaker), dir: DIR, journals: journals().length, codex: codex.stamp().updated, sites: sites.get().updated });
+  if (url.pathname === '/settings') return json(res, { values: config, voice: voice.status(persona.voice()), dir: DIR, journals: journals().length, codex: codex.stamp().updated, sites: sites.get().updated });
   if (url.pathname === '/settings/export') return json(res, { app: 'razvedchik', version: 1, saved: new Date().toISOString(), settings: config, marks: galaxy.allMarks() });
   if (url.pathname === '/settings-ui.js') return send(res, 200, 'text/javascript', fs.readFileSync(path.join(__dirname, 'settings-ui.js')));
   if (url.pathname === '/map') return json(res, galaxy.galaxy(DIR, codex.places()));
@@ -410,6 +435,8 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/ship') return json(res, ship.view(state.here, path.join(DIR, 'ModulesInfo.json'), url.searchParams.get('id')));
   if (['/ship-data.js', '/ship-models.js', '/ship3d.js', '/ship-names.js', '/engineer-ui.js', '/engineer-plan-ui.js', '/ship-ui.js', '/diary-ui.js', '/portrait-ui.js', '/commander-ui.js', '/research-ui.js', '/menu-ui.js', '/hyphen.js'].includes(url.pathname)) return send(res, 200, 'text/javascript; charset=utf-8', fs.readFileSync(path.join(__dirname, url.pathname.slice(1))));
   if (url.pathname === '/codex') return json(res, codex.index());
+  if (url.pathname === '/codex/seek') return json(res, extra.seek());
+  if (url.pathname === '/codex/feed') return json(res, codex.history());
   if (url.pathname === '/codex/version') return json(res, codex.stamp());
   if (url.pathname === '/codex/entry') return json(res, codex.detail(url.searchParams.get('id') || '') || {});
   if (url.pathname === '/data') {
@@ -430,7 +457,7 @@ const server = http.createServer((req, res) => {
     if (url.searchParams.has('speaking')) scanner.speaking(url.searchParams.get('speaking') === '1');
     // нейроголос отдаёт готовые файлы, а пока он недоступен, текст читает голос Windows
     let say = config.voice ? news.say : [];
-    if (say.length && voice.push(say, config.speaker)) say = [];
+    if (say.length && voice.push(say, persona.voice())) say = [];
     if (!config.voice) voice.clear();
     return json(res, { seq: news.seq, say, play: voice.take(), lines: state.lines().concat(fuel.warnings(), fuelLine()), voice: config.voice, rate: config.rate, volume: config.volume, cut: false,
       show: config.overlay, size: config.overlaySize, opacity: config.overlayOpacity, reset: config.overlayReset,
@@ -473,7 +500,12 @@ server.on('error', err => {
   else throw err;
 });
 server.listen(PORT, '127.0.0.1', () => {
-  if (config.speaker) voice.start();
+  if (persona.voice().speaker) voice.start();
+  news.onTold = scanner.note;
+  news.start();
+  greet.onSaid = scanner.note;
+  greet.start();
+  jokes.start();
   codex.start();
   research.start();
   console.log('Разведчик: ' + origins[0]);
