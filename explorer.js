@@ -208,7 +208,7 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (req.method !== 'GET') return send(res, 405, 'text/plain', 'нет');
-  const shot = /^\/help\/(start|seek|materials|bodies|codex|map|scanner|route|voice|ship|looks|settings|key)\.png$/.exec(url.pathname);
+  const shot = /^\/help\/(start|seek|materials|bodies|codex|map|scanner|route|voice|ship|shipinfo|holds|catalog|engineer|looks|settings|key)\.png$/.exec(url.pathname);
   if (shot) {
     res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
     return res.end(fs.readFileSync(path.join(__dirname, 'help', shot[1] + '.png')));
