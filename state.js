@@ -101,11 +101,12 @@ function targets(address) {
   return out.sort((a, c) => c.score - a.score);
 }
 
+let totals = { address: '', at: 0 };
 function verdict(address) {
   const s = systems.get(address);
   if (!s) return '';
   const list = targets(address);
-  if (!list.length) return s.all ? 'Ценного здесь нет, можно лететь дальше.' : '';
+  if (!list.length) return s.all ? 'Все тела системы найдены. Дорогих планет и ценной жизни здесь нет, можно лететь дальше.' : '';
   return 'Стоит задержаться. ' + list.slice(0, 3).map(t => 'Тело ' + short(s, t.b) + (t.b.ls != null ? ', ' + Math.round(t.b.ls) + ' световых секунд' : '') + ': ' +
     [t.rich && 'картография до ' + money(t.map), t.alive && 'жизнь до ' + money(t.p.max * (t.p.bonus ? 5 : 1))].filter(Boolean).join(', ')).join('. ') + '.';
 }
@@ -198,6 +199,9 @@ function handle(e, live) {
     }
     case 'FSSAllBodiesFound':
       system(e.SystemAddress, e.SystemName).all = true;
+      // игра часто пишет это событие три раза подряд: итог говорится один раз
+      if (totals.address === String(e.SystemAddress) && Date.parse(e.timestamp) - totals.at < 60000) break;
+      totals = { address: String(e.SystemAddress), at: Date.parse(e.timestamp) };
       say(verdict(String(e.SystemAddress)), live, 'Scan');
       break;
     case 'ApproachBody': case 'Touchdown': case 'Disembark': {
@@ -359,7 +363,7 @@ function view() {
   bodies.sort((a, b) => a.ls - b.ls);
   const fuel = here.fuelCap && here.fuel != null ? Math.round(here.fuel / here.fuelCap * 100) : null;
   const warnings = [];
-  if (fuel != null && fuel < 30) warnings.push('Топлива ' + fuel + '%: заправьтесь у звезды классов K, G, B, F, O, A, M.');
+  if (fuel != null && fuel < 30) warnings.push('Топлива ' + fuel + '%: заправьтесь у звезды класса K, G, B, F, O, A или M.');
   if (here.next && here.next.star && !scoopable(here.next.star)) warnings.push('У следующей звезды (' + here.next.name + ', класс ' + here.next.star + ') не заправиться.');
   for (const [type, a] of alerts) if (type !== 'shieldtrue' && Date.now() - a.at < 15000) warnings.push(a.text);
   if (here.hull < 0.7) warnings.push('Корпус повреждён: ' + Math.round(here.hull * 100) + '%.');

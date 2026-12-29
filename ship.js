@@ -99,7 +99,7 @@ function view(here, modulesFile, id) {
 // SLEF — общий формат обмена сборками: запись Loadout как есть
 function slef(id) {
   const s = id == null || id === '' ? ship : fleet.get(Number(id));
-  return s && s.raw ? [{ header: { appName: 'Razvedchik', appVersion: '1.3.2' }, data: s.raw }] : null;
+  return s && s.raw ? [{ header: { appName: 'Razvedchik', appVersion: '1.4.0' }, data: s.raw }] : null;
 }
 
 module.exports = { handle, view, slef };

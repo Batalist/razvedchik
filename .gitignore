@@ -1,4 +1,5 @@
 # ключи
+compass.json
 *.key
 navigator/config.json
 

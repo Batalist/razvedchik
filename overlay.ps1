@@ -179,6 +179,7 @@ $move.Add_Click({
   $markBox.BorderBrush = if ($script:moving) { [Windows.Media.Brushes]::White } else { [Windows.Media.Brushes]::Transparent }
 })
 $script:talk = ''
+. (Join-Path $PSScriptRoot 'compass-overlay.ps1')
 $script:avatar = $true
 $script:frame = 0
 $script:style = 0
@@ -264,7 +265,8 @@ $timer.Add_Tick({
     if ($script:reset -ge 0 -and $o.reset -ne $script:reset) {
       $win.Left = 20; $win.Top = 240; $cfg.left = 20; $cfg.top = 240
       $pilot.Left = [Windows.SystemParameters]::PrimaryScreenWidth - 210; $pilot.Top = 90; $cfg.pilotLeft = $pilot.Left; $cfg.pilotTop = 90
-      $mark.Left = [Windows.SystemParameters]::PrimaryScreenWidth - 460; $mark.Top = 360; $cfg.markLeft = $mark.Left; $cfg.markTop = 360; Save-Config
+      $mark.Left = [Windows.SystemParameters]::PrimaryScreenWidth - 460; $mark.Top = 360; $cfg.markLeft = $mark.Left; $cfg.markTop = 360
+      $cfg.compassX = $null; $cfg.compassY = $null; Set-CompassPlace; Save-Config
     }
     $script:reset = $o.reset
     if (-not $o.voice) { Stop-Voice }
@@ -287,4 +289,4 @@ $timer.Add_Tick({
 $timer.Start()
 # Не ShowDialog: скрытие такого окна завершало всю программу вместе с голосом.
 $win.Add_Closed({ [Windows.Threading.Dispatcher]::CurrentDispatcher.InvokeShutdown() })
-try { $win.Show(); [Windows.Threading.Dispatcher]::Run() } finally { $anim.Stop(); $pilot.Close(); $mark.Close(); $timer.Stop(); $player.Close(); $tray.Visible = $false; $tray.Dispose(); $speech.Dispose() }
+try { $win.Show(); [Windows.Threading.Dispatcher]::Run() } finally { $anim.Stop(); $compassTimer.Stop(); $compass.Close(); $pilot.Close(); $mark.Close(); $timer.Stop(); $player.Close(); $tray.Visible = $false; $tray.Dispose(); $speech.Dispose() }

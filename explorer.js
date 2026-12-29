@@ -23,6 +23,7 @@ const plan = require('./plan.js');
 const planets = require('./planets.js');
 const galaxy = require('./galaxy.js');
 const target = require('./target.js');
+const compass = require('./compass.js');
 
 const PORT = Number(process.env.PORT) || 8766;
 const DIR = process.env.ED_JOURNALS || path.join(os.homedir(), 'Saved Games', 'Frontier Developments', 'Elite Dangerous');
@@ -57,7 +58,7 @@ function read(file, live) {
   offsets.set(file, from + end + 1);
   for (const line of buf.toString('utf8', 0, end).split('\n')) {
     let e; try { e = JSON.parse(line); } catch { continue; }
-    try { state.handle(e, live); target.arrival(e, live); ship.handle(e); codex.handle(e); galaxy.handle(e); materials.handle(e); diary.handle(e); commander.handle(e); research.handle(e, live); plan.handle(e, live); target.handle(e, live); news.handle(e, live); greet.handle(e); jokes.handle(e, live); } catch (err) { console.error(e.event, err.message); }
+    try { state.handle(e, live); target.arrival(e, live); ship.handle(e); codex.handle(e); galaxy.handle(e); materials.handle(e); diary.handle(e); commander.handle(e); research.handle(e, live); plan.handle(e, live); target.handle(e, live); compass.handle(e); news.handle(e, live); greet.handle(e); jokes.handle(e, live); } catch (err) { console.error(e.event, err.message); }
   }
 }
 
@@ -141,6 +142,16 @@ const server = http.createServer((req, res) => {
     req.on('end', () => {
       try { const m = JSON.parse(body); json(res, galaxy.mark(m.name, m.note)); }
       catch (err) { console.error(err.message); send(res, 400, 'text/plain', 'нет'); }
+    });
+    return;
+  }
+  if (req.method === 'POST' && url.pathname === '/compass') {
+    if (!origins.includes(req.headers.origin) || !/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 403, 'text/plain', 'нет');
+    let body = '';
+    req.on('data', d => { body += d; if (body.length > 2000) req.destroy(); });
+    req.on('end', () => {
+      try { json(res, compass.action(DIR, JSON.parse(body) || {})); }
+      catch (err) { console.error('Компас:', err.message); send(res, 400, 'text/plain', 'нет'); }
     });
     return;
   }
@@ -394,6 +405,8 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/settings') return json(res, { values: config, voice: voice.status(persona.voice()), dir: DIR, journals: journals().length, codex: codex.stamp().updated, sites: sites.get().updated });
   if (url.pathname === '/settings/export') return json(res, { app: 'razvedchik', version: 1, saved: new Date().toISOString(), settings: config, marks: galaxy.allMarks() });
   if (url.pathname === '/settings-ui.js') return send(res, 200, 'text/javascript', fs.readFileSync(path.join(__dirname, 'settings-ui.js')));
+  if (url.pathname === '/compass') return json(res, compass.view(DIR));
+  if (url.pathname === '/planet-ui.js') return send(res, 200, 'text/javascript', fs.readFileSync(path.join(__dirname, 'planet-ui.js')));
   if (url.pathname === '/map') return json(res, galaxy.galaxy(DIR, codex.places()));
   if (url.pathname === '/map/version') return json(res, galaxy.stamp(DIR));
   if (url.pathname === '/map/system') {

@@ -85,6 +85,12 @@ f:звезда|звезды|звёзд|звезды|звезде|звездой|
 f:тонна|тонны|тонн|тонны|тонне|тонной|тонне|тоннам|тоннами|тоннах
 n:место|места|мест|места|месту|местом|месте|местам|местами|местах
 n:тело|тела|тел|тела|телу|телом|теле|телам|телами|телах
+f:посадка|посадки|посадок|посадки|посадке|посадкой|посадке|посадкам|посадками|посадках
+n:сканирование|сканирования|сканирований|сканирования|сканированию|сканированием|сканировании|сканированиям|сканированиями|сканированиях
+m:час|часа|часов|часа|часу|часом|часе|часам|часами|часах
+m:день|дня|дней|дня|дню|днём|дне|дням|днями|днях
+m:градус|градуса|градусов|градуса|градусу|градусом|градусе|градусам|градусами|градусах
+m:кельвин|кельвина|кельвинов|кельвина|кельвину|кельвином|кельвине|кельвинам|кельвинами|кельвинах
 '''
 UNITS, FORMS = [], {}
 for line in UNIT_TABLE.split('\n'):
@@ -155,7 +161,7 @@ def case_of(before, index, unit):
     if word in ('в', 'на', 'о') and index == 6:
         return PREP
     # «в 5 св. лет» — это «в пяти световых годах»
-    if word == 'в' and unit[1][0] == 'световой год':
+    if word == 'в' and unit[1][0] in ('световой год', 'километр'):
         return PREP
     return NOM
 
@@ -185,6 +191,12 @@ def fraction(m):
         if word and word.group(1).lower() in GEN_WORDS:
             return 'полутора ' + unit[1][2]
         return ('полторы ' if unit[0] == 'f' else 'полтора ') + unit[1][3]
+    word = re.search(r'([а-яё]+)\s+$', m.string[:m.start()], re.I)
+    if word and word.group(1).lower() in GEN_WORDS:
+        single = lambda x: x % 10 == 1 and x % 100 != 11
+        text = (number(int(head), GEN, 'f') + (' целой ' if single(int(head)) else ' целых ') + number(int(tail), GEN, 'f') + ' ' +
+                ('десят' if len(tail) == 1 else 'сот') + ('ой' if single(int(tail)) else 'ых'))
+        return text + (' ' + unit[1][3] if unit else '')
     parts = ['целая', 'десятая', 'сотая'] if int(head) % 10 == 1 and int(head) % 100 != 11 else ['целых', 'десятых', 'сотых']
     last = int(tail) % 10 == 1 and int(tail) % 100 != 11
     share = ('десятая' if len(tail) == 1 else 'сотая') if last else ('десятых' if len(tail) == 1 else 'сотых')
@@ -214,6 +226,21 @@ WORDS = {
     'guardian': 'гардиан', 'thargoid': 'таргоид', 'colony': 'колони',
     'edsm': 'и ди эс эм', 'lite': 'лайт', 'edge': 'эдж', 'chrome': 'хром', 'microsoft': 'майкрософт', 'google': 'гугл', 'spansh': 'спанш', 'station': 'стэйшн', 'port': 'порт', 'dock': 'док',
 }
+WORDS.update({
+    # корабли и частые названия: читаются как в английском, а не по буквам
+    'sidewinder': 'сайдвайндер', 'eagle': 'игл', 'hauler': 'холер', 'adder': 'аддер', 'viper': 'вайпер', 'cobra': 'кобра',
+    'type': 'тайп', 'transporter': 'транспортер', 'dolphin': 'долфин', 'asp': 'асп', 'explorer': 'эксплорер', 'vulture': 'вальчер',
+    'imperial': 'империал', 'clipper': 'клиппер', 'federal': 'федерал', 'dropship': 'дропшип', 'orca': 'орка', 'heavy': 'хэви',
+    'python': 'пайтон', 'beluga': 'белуга', 'liner': 'лайнер', 'lance': 'ланс', 'de': 'дэ', 'corvette': 'корвет', 'cutter': 'каттер',
+    'diamondback': 'даймондбэк', 'scout': 'скаут', 'courier': 'курьер', 'assault': 'эссолт', 'ship': 'шип', 'gunship': 'ганшип',
+    'keelback': 'килбэк', 'defender': 'дефендер', 'krait': 'крэйт', 'alliance': 'элайанс', 'chieftain': 'чифтен',
+    'crusader': 'крусейдер', 'challenger': 'челленджер', 'mamba': 'мамба', 'mandalay': 'мандалэй', 'corsair': 'корсар',
+    'panther': 'пантер', 'prospector': 'проспектор', 'caspian': 'каспиан', 'kestrel': 'кестрел', 'lynx': 'линкс',
+    'highliner': 'хайлайнер', 'copperhead': 'копперхед', 'fighter': 'файтер',
+    'odyssey': 'одиссей', 'horizons': 'хорайзонс', 'federation': 'федерейшн', 'empire': 'эмпайр', 'fuel': 'фьюэл',
+    'rats': 'рэтс', 'interceptor': 'интерсептор', 'technology': 'текнолоджи', 'jameson': 'джеймсон', 'angels': 'эйнджелс',
+    'aislings': 'эшлингс', 'frontier': 'фронтир', 'union': 'юнион', 'party': 'парти', 'anarchist': 'анаркист',
+})
 PAIRS = [('sch', 'ш'), ('tch', 'ч'), ('sh', 'ш'), ('ch', 'ч'), ('th', 'т'), ('ph', 'ф'), ('kh', 'х'), ('zh', 'ж'),
          ('ck', 'к'), ('qu', 'кв'), ('oo', 'у'), ('ee', 'и'), ('ya', 'я'), ('yu', 'ю'), ('yo', 'йо'), ('ye', 'е')]
 SINGLE = dict(zip('abcdefghijklmnopqrstuvwxyz', [
@@ -255,8 +282,23 @@ def abbreviations(text):
     text = re.sub(r'\bмлрд\b\.?', 'миллиардов', text)
     text = re.sub(r'\bтыс\b\.?', 'тысяч', text)
     text = re.sub(r'(\d)\s*g\b', r'\1 же', text)
-    # «класса K» читается по-русски
-    return re.sub(r'(класс\w*\s+)([KGBFOAM])\b', lambda m: m.group(1) + dict(zip('KGBFOAM', 'ка же бэ эф о а эм'.split()))[m.group(2)], text)
+    # «Mk II» — это «марк два»
+    roman = {'I': 1, 'II': 2, 'III': 3, 'IV': 4, 'V': 5}
+    text = re.sub(r'\bMk\.?\s*(III|II|IV|I|V)\b', lambda m: 'марк ' + number(roman[m.group(1)]), text)
+    text = re.sub(r"(?<=[A-Za-z])['’]s\b", 's', text)
+    # температура, расстояния и массы: сокращения разворачиваются, чтобы число согласовалось
+    text = re.sub(r'(?<![\w\d])[-−](?=\d+(?:[.,]\d+)?\s*°)', 'минус ', text)
+    text = re.sub(r'(\d)\s*°\s*[CС](?![A-Za-zА-Яа-я])', r'\1 градусов', text)
+    text = re.sub(r'([Тт]емпература\w*\s+\d+)\s*K\b', r'\1 кельвинов', text)
+    text = re.sub(r'(\d)\s*км/с(?![а-яё])', r'\1 километров в секунду', text)
+    text = re.sub(r'(\d)\s*м/с(?![а-яё])', r'\1 метров в секунду', text)
+    text = re.sub(r'(\d)\s*км(?![а-яё/])', r'\1 километров', text)
+    text = re.sub(r'(\d)\s*м(?![а-яё/\w])', r'\1 метров', text)
+    text = re.sub(r'(\d)\s*т(?![а-яё\w]|\.\s*[а-яё]\.)', r'\1 тонн', text)
+    # классы звёзд читаются по-русски, в том числе перечнем
+    stars = dict(zip('KGBFOAM', 'ка же бэ эф о а эм'.split()))
+    return re.sub(r'(класс\w*\s+)([KGBFOAM](?:\s*,\s*[KGBFOAM])*)\b',
+                  lambda m: m.group(1) + re.sub(r'[KGBFOAM]', lambda x: stars[x.group(0)], m.group(2)), text)
 
 
 # ---------- даты ----------
@@ -305,14 +347,40 @@ def dates(text):
         day = int(m.group(1))
         if not 1 <= day <= 31:
             return m.group(0)
-        word = re.search(r'([а-яё]+)\s+$', m.string[:m.start()], re.I)
-        out = ordinal(day, bool(word) and word.group(1).lower() in ('с', 'со', 'от', 'до', 'после', 'около')) + ' ' + m.group(2)
+        before = m.string[:m.start()]
+        word = re.search(r'([а-яё]+)\s+$', before, re.I)
+        word = word.group(1).lower() if word else ''
+        if word == 'к':
+            out = ordinal(day, True)
+            out = out[:-3] + ('ему' if out.endswith('его') else 'ому')
+        else:
+            nominative = word in ('сегодня', 'это', 'на', 'за', 'по') or re.search(r'[:—]\s*$', before)
+            out = ordinal(day, not nominative)
+        out += ' ' + m.group(2)
         if m.group(3):
             out += ' ' + year_of(int(m.group(3))) + ' года'
         return out
 
     text = re.sub(r'\b(\d{1,2})\.(\d{2})\.([1-4]\d{3})\b(?:\s*(?:года\b|г\.))?', numeric, text)
-    return re.sub(r'\b(\d{1,2})\s+(' + '|'.join(MONTHS) + r')(?![а-яё])(?:\s+([1-4]\d{3})\s+года\b)?', spoken, text)
+    text = re.sub(r'\b(\d{1,2})\s+(' + '|'.join(MONTHS) + r')(?![а-яё])(?:\s+([1-4]\d{3})\s+года\b)?', spoken, text)
+
+    # «в 3301 году», «с 2020 года», «на 3312 год»
+    def year(m):
+        before, n, form = m.group(1) or '', int(m.group(2)), m.group(3)
+        head = year_of(n).split(' ')
+        last = head[-1]
+        third = last == 'третьего'
+        if form == 'года':
+            end = last
+        elif form == 'году':
+            dative = before.strip().lower() == 'к'
+            end = ('третьему' if dative else 'третьем') if third else last[:-3] + ('ому' if dative else 'ом')
+        else:
+            stressed = last[:-3].endswith(('втор', 'шест', 'седьм', 'восьм', 'сороков'))
+            end = 'третий' if third else last[:-3] + ('ой' if stressed else 'ый')
+        return before + ' '.join(head[:-1] + [end]) + ' ' + form
+
+    return re.sub(r'(\b[Кк]\s+)?\b([1-4]\d{3})\s+(года|году|год)(?![а-яё])', year, text)
 
 
 def prepare(text):
