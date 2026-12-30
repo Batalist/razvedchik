@@ -180,7 +180,7 @@ function drop(id) {
 }
 function slef(id) {
   const b = load().builds.find(x => x.id === id);
-  return b && b.raw ? [{ header: { appName: 'Razvedchik', appVersion: '1.5.0' }, data: b.raw }] : null;
+  return b && b.raw ? [{ header: { appName: 'Razvedchik', appVersion: '1.5.1' }, data: b.raw }] : null;
 }
 
 module.exports = { handle, storage, stored, view, save, rename, drop, slef };

@@ -58,7 +58,7 @@
     <div class="sbar"><button id="rplay">Проиграть маршрут</button><button id="rbig">Развернуть</button><button id="rall">Вся галактика</button></div><div id="rlist" hidden></div></section>
   <section class="card"><h2>Штурман</h2><div id="chat"></div>
     <div class="sbar"><input id="q" maxlength="300" placeholder="Спросите штурмана" aria-label="Вопрос штурману"><button id="send">Спросить</button><button id="talk">Сказать голосом</button></div>
-    <label><input type="checkbox" id="wake"> слушать постоянно и отвечать на слово «Разведчик»</label><div id="mstate" class="dim"></div></section>`;
+    <label><input type="checkbox" id="wake"> слушать постоянно и отвечать на слово «Штурман»</label><div id="mstate" class="dim"></div></section>`;
   document.getElementById('codex').after(box);
 
   // фигура штурмана: видна на любой вкладке, пока идёт разговор
@@ -422,6 +422,8 @@
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   let wake = localStorage.getItem('scanWake') === '1', rec = null, once = false, talk = {};
   el('wake').checked = wake;
+  // обращение только в начале фразы: слово «штурман» посреди обычного разговора вопросом не считается
+  const CALL = /^\s*(?:(?:эй|ну|так|а|и|слушай|послушай|привет|окей|скажи|товарищ)[\s,.!]+){0,2}штурман(?![а-яё])[\s,.!?:—-]*/i;
   const mstate = t => { el('mstate').textContent = t; };
   const ask = text => { if (text.trim()) post('/ai/ask', { text }); };
   const aloud = () => window.helpSpeaking || Date.now() - localStorage.getItem('soloSpeaking') < 1500;
@@ -436,9 +438,9 @@
     rec.onresult = e => {
       const text = e.results[e.results.length - 1][0].transcript.trim();
       mstate('Услышал: ' + text);
-      const m = /разведчик[а-я]*[,.!]?\s*/i.exec(text);
-      if (once) { once = false; post('/ai/listen', { on: false }); ask(m ? text.slice(m.index + m[0].length) : text); if (!wake) rec.stop(); }
-      else if (m) { const rest = text.slice(m.index + m[0].length); if (rest) ask(rest); else { once = true; post('/ai/listen', { on: true }); } }
+      const m = CALL.exec(text);
+      if (once) { once = false; post('/ai/listen', { on: false }); ask(m ? text.slice(m[0].length) : text); if (!wake) rec.stop(); }
+      else if (m) { const rest = text.slice(m[0].length); if (rest) ask(rest); else { once = true; post('/ai/listen', { on: true }); } }
     };
     rec.onerror = e => {
       if (['no-speech', 'aborted'].includes(e.error)) return;
@@ -450,7 +452,7 @@
   }
   setInterval(() => { if ((talk.speaking || aloud()) && rec) rec.abort(); else hear(); }, 700);
   el('talk').onclick = () => { once = true; mstate('Говорите…'); post('/ai/listen', { on: true }); if (rec) rec.abort(); else hear(); };
-  el('wake').onchange = e => { wake = e.target.checked; localStorage.setItem('scanWake', wake ? '1' : '0'); if (!wake && rec) rec.abort(); mstate(wake ? 'Слушаю. Скажите «Разведчик, что рядом интересного».' : ''); };
+  el('wake').onchange = e => { wake = e.target.checked; localStorage.setItem('scanWake', wake ? '1' : '0'); if (!wake && rec) rec.abort(); mstate(wake ? 'Слушаю. Скажите «Штурман, что рядом интересного».' : ''); };
   el('send').onclick = () => { ask(el('q').value); el('q').value = ''; };
   el('q').onkeydown = e => { if (e.key === 'Enter') el('send').click(); };
 
