@@ -33,6 +33,20 @@
     hpt_cloudscanner: ['Сканер следов прыжка', 'Показывает, куда прыгнул корабль.'],
     hpt_mrascanner: ['Импульсный анализатор', 'Подсвечивает перспективные астероиды.'],
     hpt_xenoscanner: ['Ксеносканер', 'Опознаёт таргоидов.'],
+    hpt_atdumbfiremissile: ['Ракеты против таргоидов', 'Бьют по таргоидам, летят прямо.'],
+    hpt_atmulticannon: ['Пушка против таргоидов', 'Многоствольная пушка с особыми снарядами.'],
+    hpt_atventdisruptorpylon: ['Нанитовый торпедный пилон', 'Торпеды против крупных таргоидов.'],
+    hpt_antiunknownshutdown: ['Нейтрализатор поля', 'Защищает от отключающего импульса таргоидов.'],
+    hpt_causticsinklauncher: ['Сброс едких веществ', 'Собирает едкие вещества и выбрасывает их.'],
+    hpt_causticmissile: ['Ракеты с энзимами', 'Разъедают броню цели.'],
+    hpt_guardian_gausscannon: ['Гаусс-пушка Стражей', 'Точное орудие против таргоидов.'],
+    hpt_guardian_plasmalauncher: ['Плазменный зарядник Стражей', 'Заряжаемые плазменные выстрелы.'],
+    hpt_guardian_shardcannon: ['Осколочная пушка Стражей', 'Россыпь осколков в упор.'],
+    hpt_flakmortar: ['Зенитная пушка с дистанционным подрывом', 'Сбивает рой таргоидов.'],
+    hpt_flechettelauncher: ['Флешеттная пусковая установка', 'Снаряды, пробивающие корпус.'],
+    hpt_plasmashockcannon: ['Плазменная ударная пушка', 'Очереди плазменных зарядов.'],
+    hpt_mkiiplasmashockautocannon: ['Плазменная ударная автопушка', 'Скорострельные плазменные заряды.'],
+    hpt_miningtoolv2: ['Горный инструмент Mk II', 'Добыча руды.'],
     int_powerplant: ['Реактор', 'Даёт энергию всему кораблю.'],
     int_guardianpowerplant: ['Гибридный реактор Стражей', 'Реактор на технологиях Стражей: больше энергии при том же размере.'],
     int_engine: ['Маневровые двигатели', 'Скорость и манёвренность.'],
@@ -55,11 +69,19 @@
     int_supercruiseassist: ['Помощник суперкруиза', 'Сам ведёт корабль к цели в суперкруизе.'],
     int_planetapproachsuite: ['Оборудование для посадки', 'Позволяет садиться на планеты.'],
     int_detailedsurfacescanner: ['Сканер поверхности', 'Картографирует планеты зондами.'],
+    int_mkiilargebuggybay: ['Ангар ТРП большой', 'Возит крупные планетоходы и малые корабли.'],
     int_buggybay: ['Ангар ТРП', 'Возит планетоход.'],
     int_fighterbay: ['Ангар истребителя', 'Возит истребители.'],
     int_passengercabin: ['Пассажирская каюта', 'Место для пассажиров.'],
     int_refinery: ['Переработка', 'Превращает добытые осколки в груз.'],
     int_fsdinterdictor: ['Перехватчик', 'Выдёргивает корабли из суперкруиза.'],
+    int_expmodulestabiliser: ['Стабилизатор модулей', 'Позволяет поставить больше экспериментальных орудий.'],
+    int_metaalloyhullreinforcement: ['Метасплавное усиление корпуса', 'Добавляет прочности и защищает от едких веществ.'],
+    int_dronecontrol_decontamination: ['Контроллер дронов-дезактиваторов', 'Счищает едкие вещества с корпуса.'],
+    int_dronecontrol_resourcesiphon: ['Контроллер дронов-взломщиков', 'Вскрывают грузовой люк цели.'],
+    int_dronecontrol_recon: ['Контроллер дронов-хакеров', 'Взламывают системы больших кораблей и баз.'],
+    int_dronecontrol_unkvesselresearch: ['Контроллер исследовательских дронов', 'Берут пробы с таргоидов.'],
+    int_mkiiagileboost_engine: ['Маневровые двигатели', 'Скорость и манёвренность, усиленный форсаж.'],
     int_repairer: ['Блок авторемонта', 'Чинит модули в полёте.'],
     int_hullreinforcement: ['Усиление корпуса', 'Добавляет прочности корпусу.'],
     int_guardianhullreinforcement: ['Усиление корпуса Стражей', 'Добавляет прочности корпусу.'],
@@ -77,20 +99,31 @@
   const ARMOUR = { grade1: 'лёгкий сплав', grade2: 'усиленный сплав', grade3: 'военный композит', mirrored: 'зеркальная', reactive: 'реактивная' };
   const SIZE = { tiny: 'вспомогательный', small: 'малый', medium: 'средний', large: 'большой', huge: 'огромный' };
   const MOUNT = { fixed: 'неподвижный', gimbal: 'на подвесе', turret: 'турель' };
+  // особые исполнения: конец внутреннего названия -> пометка
+  const KIND = [[/_mkii(_|$)|mkii(?=plasma|agile|large)/, 'Mk II'], [/_shieldgenerator_.*_fast$/, 'двухпоточный'], [/_shieldgenerator_.*_strong$/, 'призматический'], [/_engine_.*_fast$/, 'улучшенные'], [/_v2$/, 'улучшенная версия'],
+    [/_multidronecontrol_mining/, 'добыча'], [/_multidronecontrol_operations/, 'операции'], [/_multidronecontrol_rescue/, 'спасение'], [/_multidronecontrol_xeno/, 'ксенос'], [/_multidronecontrol_universal/, 'универсальный'],
+    [/^hpt_xenoscanner_advanced/, 'улучшенный'], [/^hpt_xenoscannermk2/, 'Mk II'], [/^hpt_.*_(heat|burst|lasso|impulse|disruptor|scatter|range|strong|advanced)$/, 'особое исполнение']];
   const BLUEPRINT = { FSD_LongRange: 'дальний прыжок', FSD_FastBoot: 'быстрый запуск', FSD_Shielded: 'защищённый', Engine_Dirty: 'форсированные', Engine_Tuned: 'холодные',
     PowerPlant_Boosted: 'форсированный реактор', PowerPlant_Armoured: 'бронированный реактор', PowerDistributor_HighFrequency: 'быстрая зарядка', ShieldGenerator_Reinforced: 'усиленный щит',
     ShieldGenerator_Thermic: 'тепловой щит', ShieldGenerator_Kinetic: 'кинетический щит', Armour_HeavyDuty: 'тяжёлая броня', Weapon_Overcharged: 'перегрузка', Weapon_LongRange: 'дальний бой',
-    Weapon_Efficient: 'экономное', ShieldBooster_HeavyDuty: 'тяжёлый усилитель', Sensor_Sensor_LongRange: 'дальние сенсоры', Misc_LightWeight: 'облегчённый' };
+    Weapon_Efficient: 'экономное', ShieldBooster_HeavyDuty: 'тяжёлый усилитель', Sensor_Sensor_LongRange: 'дальние сенсоры', Misc_LightWeight: 'облегчённый',
+    Sensor_LongRange: 'дальние сенсоры', Sensor_LightWeight: 'облегчённый', Sensor_WideAngle: 'широкий обзор', Sensor_Expanded: 'широкий захват', Sensor_FastScan: 'быстрое сканирование', Engine_Reinforced: 'усиленные', PowerDistributor_Shielded: 'защищённый', PowerDistributor_PriorityEngines: 'упор на двигатели',
+    PowerDistributor_PriorityWeapons: 'упор на орудия', PowerDistributor_PrioritySystems: 'упор на системы', PowerDistributor_HighCapacity: 'большая ёмкость', PowerPlant_Stealth: 'холодный реактор', ShieldGenerator_Optimised: 'облегчённый щит', Armour_Advanced: 'облегчённая броня', Armour_Thermic: 'тепловая броня', Armour_Kinetic: 'кинетическая броня',
+    Armour_Explosive: 'взрывостойкая броня', HullReinforcement_HeavyDuty: 'тяжёлое усиление', HullReinforcement_Advanced: 'облегчённое усиление', HullReinforcement_Thermic: 'тепловая защита', HullReinforcement_Kinetic: 'кинетическая защита', HullReinforcement_Explosive: 'взрывостойкое', ShieldBooster_Thermic: 'тепловая защита', ShieldBooster_Kinetic: 'кинетическая защита',
+    ShieldBooster_Resistive: 'стойкость ко всем видам урона', ShieldBooster_Explosive: 'взрывостойкий', ShieldCellBank_Rapid: 'быстрая зарядка', ShieldCellBank_Specialised: 'особая доработка', Weapon_LightWeight: 'облегчённое', Weapon_HighCapacity: 'большой боезапас', Weapon_RapidFire: 'скорострельное', Weapon_ShortRange: 'ближний бой', Weapon_Focused: 'сфокусированное',
+    Weapon_Sturdy: 'прочное', Weapon_DoubleShot: 'двойной выстрел', Misc_Reinforced: 'усиленный', Misc_Shielded: 'защищённый', Misc_HeatSinkCapacity: 'больше зарядов', Misc_ChaffCapacity: 'больше зарядов', Misc_PointDefenseCapacity: 'больше зарядов', FuelScoop_Shielded: 'защищённый', AFM_Shielded: 'защищённый', FSDinterdictor_LongRange: 'дальний захват' };
 
   function describe(m) {
     const key = KEYS.find(k => m.Item.startsWith(k));
-    const armour = /_armour_(\w+)$/.exec(m.Item);
+    const armour = /_armour_(\w+?)(?:_default)?$/.exec(m.Item);
     const [name, about] = armour ? ['Броня: ' + (ARMOUR[armour[1]] || armour[1]), 'Обшивка корпуса.'] : MODULES[key] || [m.Item.replace(/^(int|hpt)_/, '').replace(/_/g, ' '), ''];
     const tags = [];
     const weapon = /_(fixed|gimbal|turret)_(tiny|small|medium|large|huge)/.exec(m.Item);
     if (weapon && weapon[2] !== 'tiny') tags.push(SIZE[weapon[2]], MOUNT[weapon[1]]);
     const size = /_size(\d)(?:_class(\d))?/.exec(m.Item);
     if (size) tags.push('класс ' + size[1] + (size[2] ? 'EDCBA'[size[2] - 1] || '' : ''));
+    for (const [test, tag] of KIND) if (test.test(m.Item)) tags.push(tag);
+    if (/^explorer_nx_armour_/.test(m.Item) && !/_default$/.test(m.Item)) tags.push('Mk II');
     return { name, about, tags };
   }
 

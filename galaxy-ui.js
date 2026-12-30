@@ -23,6 +23,9 @@
     #map select,#map textarea{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 8px;font:inherit}
     #map textarea{width:100%;min-height:52px;margin:6px 0}
     #msearch{flex:1;min-width:160px}
+    #mopts{margin-top:8px;padding:6px 12px}
+    #mopts summary{min-height:26px;color:var(--text)}
+    #mopts summary span{color:var(--accent);font-size:13px}
     #mlayers label{margin:0;font-size:13px;white-space:nowrap}
     #mlegend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--dim);margin-top:6px}
     #mlegend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px}
@@ -53,11 +56,11 @@
     <button data-view="2d">2D</button><button data-view="3d">3D</button><span class="sep"></span>
     <button id="mme">К кораблю</button><button id="mall">Показать всё</button><button id="mfull">Во весь экран</button><button id="mshot">Сохранить картинку</button>
   </div>
-  <div class="mbar" data-for="galaxy"><input type="search" id="msearch" placeholder="Найти систему или место" list="mnames" aria-label="Найти систему или место"><datalist id="mnames"></datalist></div>
+  <div class="mbar" data-for="galaxy"><input type="search" id="msearch" placeholder="Найти систему или место" list="mnames" aria-label="Найти систему или место"><datalist id="mnames"></datalist><button id="mplay">Проиграть путь</button><button id="mruler">Линейка</button></div>
+  <details class="card" id="mopts"><summary>Слои и фильтры <span></span></summary>
   <div class="mbar" data-for="galaxy">
     <label>Период <select id="mperiod"><option value="0">всё время</option><option value="365">год</option><option value="90">90 дней</option><option value="30">30 дней</option><option value="7">7 дней</option><option value="1">сутки</option></select></label>
     <label>Цвет <select id="mcolor"><option value="star">класс звезды</option><option value="age">давность посещения</option><option value="value">ценность данных</option><option value="find">находки</option><option value="visits">число посещений</option></select></label>
-    <button id="mplay">Проиграть путь</button><button id="mruler">Линейка</button>
     </div>
   <div class="mbar" role="group" aria-label="Фильтр"><span class="dim" id="mfiltert">Только системы:</span>
     <label><input type="checkbox" id="melw"> с землеподобными мирами</label>
@@ -65,13 +68,14 @@
     <label><input type="checkbox" id="mguard"> со следами Древних</label>
     <label id="mbeenbox" hidden><input type="checkbox" id="mbeen"> где я был</label>
   </div>
+  <div class="mbar" id="mlayers"></div></details>
   <div class="mbar" data-for="system"><button id="mspin">Движение орбит</button><button id="mback">Моя система</button></div>
-  <div class="mbar" id="mlayers"></div>
   <div id="mwrap"><canvas id="mcv" tabindex="0" aria-label="Карта. Стрелки двигают, плюс и минус меняют масштаб."></canvas><div id="mhint"></div><div id="mtip" role="tooltip" hidden></div>
     <div id="mzoom"><button id="min" title="Ближе" aria-label="Ближе">+</button><button id="mout" title="Дальше" aria-label="Дальше">&minus;</button></div></div>
   <div id="mlegend"></div>
   <section class="card" id="minfo" hidden></section>
   <section class="card" id="mlist" hidden></section>
+  <div id="mxcards"></div>
   <section class="card" id="mstats"></section>`;
   document.getElementById('codex').after(box);
 
@@ -85,7 +89,7 @@
 
   const LAYERS = {
     galaxy: [['path', 'путь', 1], ['route', 'проложенный маршрут', 1], ['places', 'интересные места', 1], ['marks', 'мои метки', 1], ['range', 'дальность прыжка', 1],
-      ['finds', 'кольца находок', 0], ['deaths', 'гибели', 0], ['grid', 'сетка', 1], ['scale', 'кольца расстояний', 1], ['names', 'названия', 1]],
+      ['finds', 'кольца находок', 0], ['todo', 'куда вернуться', 0], ['plan', 'экспедиция', 1], ['regions', 'регионы', 0], ['deaths', 'гибели', 0], ['grid', 'сетка', 1], ['scale', 'кольца расстояний', 1], ['names', 'названия', 1]],
     system: [['orbits', 'орбиты', 1], ['rings', 'кольца', 1], ['bio', 'жизнь и геология', 1], ['value', 'цены', 0], ['signs', 'значки', 1], ['stations', 'станции', 1], ['land', 'где сесть', 0], ['names', 'названия', 1]]
   };
   let layers = load('mapLayers', {});
@@ -224,6 +228,36 @@
 
   function nice(x) { const p = 10 ** Math.floor(Math.log10(x)), m = x / p; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p; }
 
+  /* ---------- дополнения: регионы, «куда вернуться», экспедиция ---------- */
+  const extra = {};
+  function paintRegions() {
+    const y = view === '3d' ? shipPos()[1] : cam().at[1], r = extra.regions;
+    ctx.beginPath(); ctx.strokeStyle = 'rgba(94,200,255,.38)'; ctx.lineWidth = 1;
+    for (const [x1, z1, x2, z2] of r.lines) { const a = project([x1, y, z1]), b = project([x2, y, z2]); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
+    ctx.stroke();
+    for (const [no, x, z] of r.labels) {
+      const q = project([x, y, z]), name = (r.list.find(v => v.no === no) || {}).name;
+      if (name && q[0] > 0 && q[0] < W - 40 && q[1] > 20 && q[1] < H) { ctx.font = '12px "Segoe UI", sans-serif'; label(name, q[0] - ctx.measureText(name).width / 2, q[1], '#8fc9ea'); }
+    }
+  }
+  function paintExtra() {
+    if (layers.todo && !filtering()) for (const s of extra.todo || []) {
+      const q = project(s.pos);
+      if (q[0] > -10 && q[0] < W + 10 && q[1] > -10 && q[1] < H + 10) ring(q[0], q[1], cam().k > 0.3 ? 8 : 4, '#5fd38d', 1.5);
+    }
+    const p = extra.plan;
+    if (layers.plan && p && p.route.length) {
+      line([G.here >= 0 ? shipPos() : p.route[0].pos, ...p.route.map(t => t.pos)], '#ff5fb0', 2, [8, 5]);
+      p.route.forEach((t, i) => { const q = project(t.pos); dot(q[0], q[1], 4, '#ff5fb0'); label(String(i + 1), q[0] + 6, q[1] - 6, '#ff9fd0'); });
+    }
+  }
+  window.galaxyMap = {
+    card: null, changed: null,
+    layer: k => !!layers[k],
+    set(k, data) { extra[k] = data; draw(); },
+    toggle(k, on) { layers[k] = on; store('mapLayers', layers); controls(); if (on && this.changed) this.changed(); }
+  };
+
   function paintGalaxy() {
     if (!G) return;
     const c = cam(), from = since(), route = G.path.filter(p => p[1] >= from);
@@ -243,6 +277,7 @@
       const q = project([shipPos()[0] + step * i, shipPos()[1], shipPos()[2]]);
       if (q[0] > 0 && q[0] < W - 40 && q[1] > 20 && q[1] < H) label(num(step * i), q[0] + 3, q[1] - 3, '#6d859c', false, 11);
     }
+    if (layers.regions && extra.regions && extra.regions.ready) paintRegions();
     if (layers.path && !filtering()) for (let i = 1; i < shown.length; i++) {
       const a = G.systems[shown[i - 1][0]], b = G.systems[shown[i][0]];
       // длинные разрывы — это гибель, носитель или перенос; прыжками их не считаем
@@ -304,6 +339,7 @@
       for (const r of G.route) { const q = project(r.pos); dot(q[0], q[1], 2.5, /^[KGBFOAM]$/.test(r.star) ? '#5ec8ff' : '#ff6b5e'); }
       const q = project(G.route[G.route.length - 1].pos); label('цель: ' + G.route[G.route.length - 1].name, q[0] + 6, q[1] + 14, '#5ec8ff', true);
     }
+    paintExtra();
     if (layers.marks) G.systems.forEach((s, i) => {
       if (!(s[NAME] in G.marks)) return;
       const q = project(pos(s));
@@ -901,6 +937,7 @@
       '<div class="mbar"><button data-open="' + s[ID] + '">Открыть карту системы</button>' + copy(s[NAME]) + '</div>' +
       '<textarea id="mnote" maxlength="500" placeholder="Моя заметка об этой системе" aria-label="Моя заметка">' + esc(note || '') + '</textarea>' +
       '<div class="mbar"><button data-mark="' + esc(s[NAME]) + '">Сохранить метку</button>' + (note != null ? '<button data-unmark="' + esc(s[NAME]) + '">Убрать метку</button>' : '') + '</div>');
+    if (window.galaxyMap.card) window.galaxyMap.card(el('minfo'), { id: s[ID], name: s[NAME], pos: pos(s) });
   }
   // «thin carbon dioxide atmosphere» -> «углекислый газ, разреженная»
   const pick1 = (text, list) => (list.find(([re]) => re.test(text)) || [])[1];
@@ -1006,13 +1043,19 @@
     if (scope === 'system') el('mbeenbox').hidden = true;
     el('mlayers').innerHTML = LAYERS[scope].map(([k, t]) => '<label><input type="checkbox" data-l="' + k + '"' + (layers[k] ? ' checked' : '') + '> ' + t + '</label>').join('');
     const signs = list => list.map(([n, c, t]) => '<span>' + icon(n, c) + t + '</span>').join('');
-    const extra = scope === 'galaxy' ? signs([['ship', '#ff9a2e', 'корабль'], ['place', '#c99bff', 'интересные места'], ['mark', '#ffd84d', 'метки'], ['death', '#ff6b5e', 'гибели'], ['carrier', '#5ec8ff', 'носитель']]) +
+    const keys = (list, on) => on ? list.map(([c, t]) => '<span><i style="background:' + c + '"></i>' + t + '</span>').join('') : '';
+    const more = scope === 'galaxy' ? signs([['ship', '#ff9a2e', 'корабль'], ['place', '#c99bff', 'интересные места'], ['mark', '#ffd84d', 'метки'], ['death', '#ff6b5e', 'гибели'], ['carrier', '#5ec8ff', 'носитель']]
+      .filter(x => x[0] === 'death' ? layers.deaths : x[0] === 'place' ? layers.places : x[0] === 'mark' ? layers.marks : x[0] === 'carrier' ? G && G.carrier >= 0 : true)) +
+      keys([['#5fd38d', 'куда вернуться']], layers.todo) + keys([['#ff5fb0', 'экспедиция']], layers.plan && extra.plan?.route?.length) + keys([['#5ec8ff', 'границы регионов']], layers.regions) +
       KINDS.filter(k => el(k[0]).checked).map(k => '<span>' + badge(k[1], k[2]) + k[3] + '</span>').join('') + (filtering() ? '<span>сплошная рамка: вы там были, пунктир: только каталог, число: несколько систем рядом</span>' : '') :
       Object.entries(SIGNS).map(([k, [c, name]]) => '<span>' + badge(k, c) + name + '</span>').join('') +
       '<span>сплошная рамка: ваши данные, пунктир: только из базы, число: несколько тел рядом</span>';
+    el('mxcards').hidden = scope !== 'galaxy';
     el('mlegend').innerHTML = (scope === 'galaxy' ? (filtering() ? [] : LEGEND[el('mcolor').value].concat([['#ff9a2e', 'ваш путь']])) :
       [['#ffc46b', 'звёзды'], ['#a39a8e', 'каменистые'], ['#c98a62', 'металлы'], ['#bfe3f5', 'ледяные'], ['#d9a866', 'гиганты'], ['#4fd07a', 'землеподобные'], ['#3d8bff', 'водные']])
-      .map(([c, t]) => '<span><i style="background:' + c + '"></i>' + t + '</span>').join('') + extra;
+      .map(([c, t]) => '<span><i style="background:' + c + '"></i>' + t + '</span>').join('') + more;
+    const active = KINDS.filter(k => el(k[0]).checked).length + (scope === 'galaxy' && el('mperiod').value !== '0' ? 1 : 0);
+    el('mopts').querySelector('summary span').textContent = active ? '· включено фильтров: ' + active : '';
     el('mspin').classList.toggle('on', spin);
     el('mruler').classList.toggle('on', !!ruler);
     systemList(); stats(); draw();
@@ -1034,6 +1077,8 @@
         if (!fitted.galaxy) { fitted.galaxy = true; const was = scope; scope = 'galaxy'; W = canvas.clientWidth; H = canvas.clientHeight; fitAll(); scope = was; }
         if (!document.activeElement || document.activeElement.id !== 'mnote') { stats(); }
         if (scope === 'galaxy') systemList();
+        if (window.galaxyMap.changed) window.galaxyMap.changed();
+        controls();
         if (scope === 'system') openSystem(moved || !systemId ? state.here : systemId);
       }
       if (scope === 'system' && !systemId) openSystem(state.here);
@@ -1071,11 +1116,13 @@
   el('min').onclick = () => zoom(1.4);
   el('mout').onclick = () => zoom(0.7);
   el('mfull').onclick = () => document.fullscreenElement ? document.exitFullscreen() : el('mwrap').requestFullscreen().catch(() => {});
-  el('mperiod').onchange = () => { stopPlay(); stats(); systemList(); fitAll(); };
+  el('mperiod').onchange = () => { stopPlay(); controls(); fitAll(); };
+  el('mopts').open = load('mapOptions', false);
+  el('mopts').ontoggle = () => store('mapOptions', el('mopts').open);
   for (const id of ['melw', 'mtharg', 'mguard', 'mbeen']) el(id).onchange = () => { controls(); fitAll(); };
   el('mcolor').onchange = controls;
   el('msearch').onchange = e => search(e.target.value);
-  el('mlayers').onchange = e => { layers[e.target.dataset.l] = e.target.checked; store('mapLayers', layers); draw(); };
+  el('mlayers').onchange = e => { layers[e.target.dataset.l] = e.target.checked; store('mapLayers', layers); controls(); const m = window.galaxyMap; if (m.changed) m.changed(); };
   box.addEventListener('click', async e => {
     const t = e.target.closest('button');
     if (!t) return;
@@ -1094,6 +1141,29 @@
       t.textContent = d.mark ? 'Сохранено' : 'Убрано'; stats(); draw();
     }
   });
+  // переход из «Командира»: система на обзорной карте галактики
+  window.showSystem = async name => {
+    if (window.solo && window.solo !== 'map') {
+      const opened = window.open('/?window=map&system=' + encodeURIComponent(name), 'razvedchik-map', 'popup,width=1100,height=900');
+      if (opened) opened.focus();
+      return !!opened;
+    }
+    document.querySelector('[data-tab=map]').click();
+    document.querySelector('[data-part=map]').click();
+    scope = 'galaxy'; store('mapScope', scope); selected = null; ruler = null;
+    stopPlay(); controls();
+    for (let i = 0; !G && i < 100; i++) { await new Promise(r => setTimeout(r, 100)); update(); }
+    const i = G ? G.systems.findIndex(s => s[NAME] === name) : -1;
+    if (i < 0) { show('<div class="dim">Системы «' + esc(name) + '» нет на карте.</div>'); return false; }
+    W = canvas.clientWidth; H = canvas.clientHeight;
+    pick({ type: 'system', item: i });
+    cam().at = pos(G.systems[i]); cam().k = Math.max(cam().k, 3); fitted.galaxy = true;
+    el('mwrap').scrollIntoView({ block: 'center' });
+    draw();
+    return true;
+  };
+  addEventListener('load', () => { const name = new URLSearchParams(location.search).get('system'); if (name) window.showSystem(name); });
+
   tabs.addEventListener('click', e => {
     const name = e.target.dataset.tab;
     if (!name) return;

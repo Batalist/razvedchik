@@ -5,6 +5,7 @@
 // Всё, что известно из журналов: системы, тела, непроданные данные, замеры, безопасность.
 const values = require('./values.js');
 const bio = require('./bio.js');
+const srv = require('./srv.js');
 
 const systems = new Map();        // SystemAddress -> { name, count, bodies: Map }
 const carto = new Map();          // 'адрес/тело' -> { system, value }
@@ -14,8 +15,23 @@ const said = [];                  // { seq, text }
 let seq = 0;
 
 const here = { address: '', system: '', bodyId: null, fuelCap: 0, fuel: null, hull: 1, next: null, status: null, statusFresh: false };
+let srvLow = false;               // о пустеющем баке ТРП уже сказано
 let sample = null;                // { address, bodyId, genus, species, points: [[lat, lon]], radius, ready }
 let settings = { minPlanet: 500000, minBio: 7000000 };
+
+// игра не пишет в журнал, где взят образец: место запоминается здесь и переживает перезапуск
+const PLACES = require('path').join(__dirname, 'samples.json');
+let places = {}, placesBroken = false;
+try { places = JSON.parse(require('fs').readFileSync(PLACES, 'utf8')); }
+catch (err) { if (err.code !== 'ENOENT') { placesBroken = true; console.error('Образцы: samples.json повреждён и не будет перезаписан.'); } }
+function keepPlace(id, place) {
+  places[id] = place;
+  const old = Object.keys(places);
+  for (const key of old.slice(0, Math.max(0, old.length - 500))) delete places[key];
+  if (placesBroken) return;
+  const fs = require('fs');
+  try { fs.writeFileSync(PLACES + '.tmp', JSON.stringify(places)); fs.renameSync(PLACES + '.tmp', PLACES); } catch (err) { console.error('Образцы:', err.message); }
+}
 
 // kind — раздел озвучки, который можно выключить в настройках
 let spoke = 0;
@@ -81,10 +97,19 @@ function prediction(s, b) {
   return p;
 }
 
-function remember(address, b, sys) {
-  const value = worth(b, !!b.mapped);
-  if (value) carto.set(address + '/' + b.id, { system: sys, value });
+// сколько добавил каждый новый скан, карта или образец: для итогов вылета; повторный скан не считается
+const added = [], best = new Map();
+function remember(address, b, sys, at) {
+  const value = worth(b, !!b.mapped), key = address + '/' + b.id, was = best.get(key) || 0;
+  if (value) carto.set(key, { system: sys, value });
+  if (value > was) { best.set(key, value); added.push({ at, value: value - was, life: false }); }
 }
+function gains(from) {
+  const out = { carto: 0, life: 0 };
+  for (const x of added) if (x.at >= from) out[x.life ? 'life' : 'carto'] += x.value;
+  return out;
+}
+let unsold = null;                // точный подсчёт несданного ведёт mapx.js
 
 // стоит ли задерживаться: что ценного ещё не сделано в системе
 function targets(address) {
@@ -142,6 +167,7 @@ function organicScan(e, live) {
     b.done.add(genus);
     const bonus = b.footfalled === false;
     organic.push({ species: e.Species, title, system: s.name, value: value * (bonus ? 5 : 1), bonus });
+    added.push({ at: e.timestamp, value: value * (bonus ? 5 : 1), life: true });
     if (sample && sample.genus === genus) sample = null;
     const x = live && here.bodyId === e.Body ? seek() : null, next = x && x.known ? wanted(x)[0] : null;
     say('Образец ' + title + ' готов: ' + money(value * (bonus ? 5 : 1)) + '.' + (b.bio > b.done.size ? ' Осталось видов на планете: ' + (b.bio - b.done.size) + '.' : ' Вся жизнь на планете собрана.') +
@@ -150,14 +176,17 @@ function organicScan(e, live) {
   }
   const same = sample && sample.address === address && sample.bodyId === e.Body && sample.species === e.Species;
   if (e.ScanType === 'Log' || !same) sample = { address, bodyId: e.Body, genus, species: e.Species, title, range, value, points: [], radius: 0, ready: false };
-  const pos = live && position();
-  if (pos) { sample.points.push(pos); sample.radius = here.status.PlanetRadius; }
+  const id = e.timestamp + ' ' + address + ':' + e.Body, now = live && position();
+  if (now) keepPlace(id, { at: now, radius: here.status.PlanetRadius });
+  const place = places[id];
+  if (place) { sample.points.push(place.at); sample.radius = place.radius; }
   sample.count = e.ScanType === 'Log' ? 1 : Math.min(3, (sample.count || 1) + 1);
   sample.ready = false;
   say(title + ', замер ' + sample.count + ' из трёх.' + (sample.count < 3 ? ' Отойдите на ' + range + ' метров.' : ''), live, 'Bio');
 }
 
 function handle(e, live) {
+  srv.handle(e);
   switch (e.event) {
     case 'Location': case 'FSDJump': case 'CarrierJump':
       here.address = String(e.SystemAddress); here.system = e.StarSystem; here.bodyId = e.BodyID ?? null; here.next = null; here.pos = e.StarPos || here.pos;
@@ -174,16 +203,19 @@ function handle(e, live) {
       Object.assign(b, {
         star: e.StarType || '', cls: e.PlanetClass || '', mass: e.StarType ? e.StellarMass : e.MassEM, ls: e.DistanceFromArrivalLS || 0,
         terraformable: !!e.TerraformState, atmosphere: e.AtmosphereType && e.AtmosphereType !== 'None' && e.Atmosphere ? e.AtmosphereType : '',
-        volcanism: e.Volcanism || '', gravity: (e.SurfaceGravity || 0) / 9.80665, temperature: e.SurfaceTemperature || 0,
-        landable: !!e.Landable, materials: (e.Materials || []).map(m => [m.Name, m.Percent]), discovered: !!e.WasDiscovered, mappedBefore: !!e.WasMapped, footfalled: e.WasFootfalled
+        volcanism: e.Volcanism || '', rings: (e.Rings || []).some(r => /Ring$/i.test(r.Name)), gravity: (e.SurfaceGravity || 0) / 9.80665, temperature: e.SurfaceTemperature || 0,
+        landable: !!e.Landable, materials: (e.Materials || []).map(m => [m.Name, m.Percent]), discovered: !!e.WasDiscovered, mappedBefore: !!e.WasMapped, footfalled: e.WasFootfalled,
+        parents: e.Parents || []
       });
-      remember(String(e.SystemAddress), b, e.StarSystem);
+      remember(String(e.SystemAddress), b, e.StarSystem, e.timestamp);
       break;
     }
     case 'FSSBodySignals': case 'SAASignalsFound': {
       const b = body(e.SystemAddress, e.BodyID, e.BodyName);
       const found = (e.Signals || []).find(x => /Biological/.test(x.Type));
       if (found) b.bio = found.Count;
+      const rocks = (e.Signals || []).find(x => /Geological/.test(x.Type));
+      if (rocks) b.geo = rocks.Count;
       if (e.Genuses) b.genuses = [...new Set(e.Genuses.map(g => bio.genusOf(g.Genus)).filter(Boolean))];
       if (live && e.event === 'SAASignalsFound' && found) {
         const p = prediction(system(e.SystemAddress), b);
@@ -194,7 +226,7 @@ function handle(e, live) {
     case 'SAAScanComplete': {
       const b = body(e.SystemAddress, e.BodyID, e.BodyName);
       b.mapped = true; b.efficient = e.ProbesUsed <= e.EfficiencyTarget;
-      remember(String(e.SystemAddress), b, system(e.SystemAddress).name);
+      remember(String(e.SystemAddress), b, system(e.SystemAddress).name, e.timestamp);
       break;
     }
     case 'FSSAllBodiesFound':
@@ -211,7 +243,7 @@ function handle(e, live) {
       if (e.event !== 'ApproachBody' || !b) break;
       const p = prediction(s, b);
       const parts = [];
-      if (b.gravity > 1) parts.push('Осторожно, гравитация ' + b.gravity.toFixed(1).replace('.', ',') + ' g, снижайтесь медленно.');
+      if (b.gravity > 1) parts.push('Осторожно, гравитация ' + b.gravity.toFixed(1).replace('.', ',') + ' g, снижайтесь медленно.', ...(live ? landingNotes() : []));
       if (p && p.genera.length) parts.push((p.known ? 'Здесь растут: ' : 'Возможна жизнь: ') + p.genera.slice(0, 4).map(g => g.name).join(', ') + '.');
       const first = wanted(seek())[0];
       if (first && first.terrain) parts.push((first.started ? 'Закончите начатое: ' : 'Сначала ищите ') + first.name.toLowerCase() + ': ' + first.terrain.split(/[:;]/)[0] + '.');
@@ -283,6 +315,16 @@ function signals() {
   return s && s.signals ? [...s.signals.values()].filter(x => !x.until || x.until > Date.now()).sort((a, b) => b.rare - a.rare || a.type.localeCompare(b.type)) : [];
 }
 
+// в ТРП и пешком советы о топливе корабля и звёздах не нужны
+const away = () => !!(here.statusFresh && here.status && (here.status.Flags & 0x04000000 || (here.status.Flags2 || 0) & 1));
+
+// планета, к которой подлетели: для советов о посадке
+function planet() {
+  const s = systems.get(here.address), b = s && here.bodyId != null && s.bodies.get(here.bodyId);
+  return b && b.gravity ? { name: short(s, b), gravity: b.gravity, atmosphere: b.atmosphere || '', landable: !!b.landable } : null;
+}
+let landingNotes = () => [];
+
 // вызывается по свежему Status.json
 function tick(status, fresh) {
   here.status = status; here.statusFresh = fresh;
@@ -292,12 +334,15 @@ function tick(status, fresh) {
     if (names.length) say('Интересный сигнал в системе: ' + names.slice(0, 3).join(', ') + '.', true, 'Signals');
   }
   if (fresh && status && status.Flags & 0x00800000) danger('interdiction', 'Внимание, нас перехватывают.', 30000, true);
-  if (status && status.Fuel) {
+  if (status && status.Fuel && status.Flags & 0x01000000) {                  // только в корабле: в вездеходе игра пишет топливо вездехода
     const before = here.fuel;
     here.fuel = status.Fuel.FuelMain;
     const low = here.fuelCap * 0.25;
     if (fresh && here.fuelCap && before != null && before >= low && here.fuel < low) say('Топлива меньше четверти, ищите звезду для заправки.', true, 'Fuel');
   }
+  const car = srv.view(status, fresh);
+  if (car && car.low && !srvLow) say(srv.advice(car), true, 'Fuel');
+  srvLow = !!(car && car.low);
   const pos = near();
   if (sample && sample.count < 3 && sample.points.length && pos) {
     const nearest = Math.min(...sample.points.map(p => distance(p, pos, sample.radius)));
@@ -339,6 +384,17 @@ function seek() {
     gravity: c.gravity, volcanism: !!c.volcanism } : null;
   return { conditions, name: short(s, b), signals: b.bio, done: b.done.size, known: !!(p && p.known), bonus: k > 1, scanned: !!b.cls, genera };
 }
+// для отметок растений: планета под нами, начатый замер и что на ней растёт
+function plantContext() {
+  const s = systems.get(here.address), b = s && s.bodies.get(here.bodyId);
+  if (here.address == null || here.bodyId == null) return null;
+  // планету могли не сканировать: отметки и каталог нужны и на ней
+  if (!b) return { address: here.address, bodyId: here.bodyId, done: new Set(), sample: null, genera: [], known: false };
+  const x = seek();
+  return { address: here.address, bodyId: here.bodyId, done: b.done,
+    sample: sample && sample.address === here.address && sample.bodyId === here.bodyId ? sample : null,
+    genera: x ? x.genera.filter(g => !g.done).map(g => ({ genus: g.genus, name: g.name, terrain: g.terrain })) : [], known: !!(x && x.known) };
+}
 // роды, которые ещё стоит искать
 const wanted = x => x && x.done < x.signals ? x.genera.filter(g => !g.done) : [];
 
@@ -362,9 +418,10 @@ function view() {
   }
   bodies.sort((a, b) => a.ls - b.ls);
   const fuel = here.fuelCap && here.fuel != null ? Math.round(here.fuel / here.fuelCap * 100) : null;
-  const warnings = [];
-  if (fuel != null && fuel < 30) warnings.push('Топлива ' + fuel + '%: заправьтесь у звезды класса K, G, B, F, O, A или M.');
-  if (here.next && here.next.star && !scoopable(here.next.star)) warnings.push('У следующей звезды (' + here.next.name + ', класс ' + here.next.star + ') не заправиться.');
+  const warnings = [], car = srv.view(here.status, here.statusFresh), out = away();
+  if (car && car.low) warnings.push(srv.advice(car));
+  if (!out && fuel != null && fuel < 30) warnings.push('Топлива ' + fuel + '%: заправьтесь у звезды класса K, G, B, F, O, A или M.');
+  if (!out && here.next && here.next.star && !scoopable(here.next.star)) warnings.push('У следующей звезды (' + here.next.name + ', класс ' + here.next.star + ') не заправиться.');
   for (const [type, a] of alerts) if (type !== 'shieldtrue' && Date.now() - a.at < 15000) warnings.push(a.text);
   if (here.hull < 0.7) warnings.push('Корпус повреждён: ' + Math.round(here.hull * 100) + '%.');
   for (const b of bodies) if (b.here && b.gravity > 1) warnings.push('Высокая гравитация на теле ' + b.name + ': ' + b.gravity.toFixed(2) + ' g.');
@@ -372,9 +429,8 @@ function view() {
   return {
     system: here.system, count: s ? s.count : 0, known, all: !!(s && s.all),
     verdict: verdict(here.address) || (s && s.count ? 'Досканируйте систему: известно не всё.' : 'Сделайте гудок и сканирование FSS.'),
-    targets: targets(here.address).map(t => t.b.id), bodies, fuel, hull: Math.round(here.hull * 100), warnings, radar: radar(),
-    unsold: { carto: sum([...carto.values()]), cartoBodies: carto.size, organic: sum(organic), samples: organic.length,
-      list: organic.slice(-20).reverse() },
+    targets: targets(here.address).map(t => t.b.id), bodies, fuel, srv: car, away: out, hull: Math.round(here.hull * 100), warnings, radar: radar(),
+    unsold: unsold ? unsold() : { carto: sum([...carto.values()]), organic: sum(organic), samples: organic.length },
     seek: seek(), signals: signals(), settings
   };
 }
@@ -386,8 +442,13 @@ const localStar = () => {
   return b ? { name: short(s, b), star: b.star, ls: Math.round(b.ls) } : null;
 };
 
+// тела текущей системы, отсканированные самим командиром
+const bodiesHere = () => { const s = systems.get(here.address); return { address: here.address, name: s ? s.name : '', bodies: s ? [...s.bodies.values()] : [] }; };
+
 module.exports = {
-  handle, tick, view, here, say, first, spokenAt: () => spoke, scoopable, localStar,
+  bodiesHere, short, worth, prediction, gains, onUnsold: f => { unsold = f; },
+  planet, gravity: () => (planet() || {}).gravity || 0, onLanding: f => { landingNotes = f; },
+  handle, tick, view, away, plantContext, here, say, first, spokenAt: () => spoke, scoopable, localStar,
   setSettings: s => Object.assign(settings, s),
   since: after => ({ seq, say: after < 0 ? [] : said.filter(x => x.seq > after).map(x => x.text) }),
   lines: () => {
@@ -399,6 +460,7 @@ module.exports = {
     if (v.radar) out.push(v.radar.title + ' ' + v.radar.count + '/3 · ' + (v.radar.ready ? 'можно брать образец' :
       v.radar.points.length ? 'ближайшая точка ' + Math.min(...v.radar.points.map(p => p.d)) + ' из ' + v.radar.range + ' м' : 'отойдите на ' + v.radar.range + ' м'));
     if (v.unsold.carto + v.unsold.organic) out.push('Не продано: ' + money(v.unsold.carto + v.unsold.organic));
+    if (v.srv && !v.srv.low) out.push('Топливо ТРП: ' + srv.amount(v.srv));
     return out.concat(v.warnings);
   },
   systems

@@ -83,6 +83,12 @@
       '<span class="pill" style="white-space:normal' + (gold ? ';color:var(--accent);border-color:var(--accent);font-weight:600' : '') + '">' + esc(text) + '</span>').join('') + '</div>');
   }
 
+  function recordPlace(system, label) {
+    if (!system) return '';
+    return '<div style="display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:2px 0 8px"><span class="dim" style="flex:1 1 200px;min-width:0;font-size:13px;text-align:left;overflow-wrap:anywhere">Система: ' + esc(system) +
+      '</span><button data-system="' + esc(system) + '" aria-label="' + esc('Показать на карте: ' + label.toLowerCase()) + '" style="min-height:32px">Показать на карте</button></div>';
+  }
+
   function history(d) {
     const a = d.awards, st = d.statistics || {}, out = [];
     const head = text => '<div style="font-weight:600;margin:10px 0 2px">' + text + '</div>';
@@ -92,16 +98,51 @@
     }).join(''));
     if (a.goals.length) out.push(head('Общественные цели') + a.goals.map(g => '<div style="margin:2px 0">' + esc(g.title || 'Без названия') + '</div>' +
       (g.contribution ? row('Ваш вклад', num(g.contribution)) : '') + (g.reward ? row('Награда', num(g.reward) + ' кр') : '')).join(''));
-    const records = [['Самая дорогая сделка', (st.Trading || {}).Highest_Single_Transaction, 'k'], ['Крупнейшая выплата картографов', (st.Exploration || {}).Highest_Payout, 'k'],
-      ['Крупнейшая награда за голову', (st.Combat || {}).Highest_Single_Reward, 'k'], ['Дальше всего от старта', (st.Exploration || {}).Greatest_Distance_From_Start, 'св. лет']].filter(x => x[1]);
-    if (records.length) out.push(head('Личные рекорды') + records.map(([label, v, unit]) => row(label, format(v, unit))).join(''));
+    const records = [['Самая дорогая сделка', (st.Trading || {}).Highest_Single_Transaction, 'k', 'trade'], ['Крупнейшая выплата картографов', (st.Exploration || {}).Highest_Payout, 'k', 'payout'],
+      ['Крупнейшая награда за голову', (st.Combat || {}).Highest_Single_Reward, 'k', 'bounty'], ['Дальше всего от старта', (st.Exploration || {}).Greatest_Distance_From_Start, 'св. лет', 'distance']].filter(x => x[1]);
+    if (records.length) out.push(head('Личные рекорды') + records.map(([label, v, unit, key]) => row(label, format(v, unit)) + recordPlace((d.records || {})[key], label)).join('') +
+      (records.some(x => !(d.records || {})[x[3]]) ? '<div class="dim" style="font-size:12px;margin-top:4px;text-align:left">Где нет кнопки, в сохранившихся журналах нет места этого рекорда.</div>' : ''));
     if (a.codex.entries) out.push(head('Кодекс') + row('Разных записей', num(a.codex.entries)) + row('Областей галактики', num(a.codex.regions)) + (a.codex.vouchers ? row('Выплаты за записи', num(a.codex.vouchers) + ' кр') : ''));
     if (d.first && (d.first.systems || d.first.bodies)) out.push(head('Первооткрытия по журналам') + row('Систем', num(d.first.systems)) + row('Звёзд и планет', num(d.first.bodies)));
     return out.length ? fold('history', 'История и рекорды', out.join('')) : '';
   }
 
+  // метки с планет: пять на виду, остальные по щелчку
+  function places(list) {
+    if (!list.length) return '';
+    const kinds = typeof AtlasMap === 'object' ? AtlasMap.NAMES : {};
+    const item = m => {
+      const at = m.lat.toFixed(4) + ', ' + m.lon.toFixed(4), title = m.name || kinds[m.kind] || 'Метка';
+      return '<div style="display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:6px 0;border-top:1px solid var(--line)"><div style="flex:1 1 220px;min-width:0;overflow-wrap:anywhere"><b>' + esc(title) + '</b>' +
+        '<div class="dim" style="font-size:13px;text-align:left">' + esc(m.body) + ' · <span style="white-space:nowrap">' + at + '</span></div>' +
+        (m.note ? '<div style="font-size:13px;white-space:pre-wrap;text-align:left">' + esc(m.note) + '</div>' : '') + '</div>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:6px"><button data-planet="' + esc(m.key) + '" data-mark="' + esc(m.id) + '" aria-label="' + esc('Показать на карте: ' + title) + '" style="min-height:32px">Показать на карте</button>' +
+        '<button data-coords="' + at + '" aria-label="' + esc('Копировать координаты: ' + title) + '" style="min-height:32px">Копировать координаты</button></div></div>';
+    };
+    return card('Метки на планетах', list.slice(0, 5).map(item).join('') +
+      (list.length > 5 ? '<details data-fold="places"><summary style="cursor:pointer;padding:6px 0;color:var(--dim)">Ещё ' + (list.length - 5) + '</summary>' + list.slice(5).map(item).join('') + '</details>' : ''));
+  }
+  async function copy(button) {
+    const text = button.dataset.coords;
+    try { await navigator.clipboard.writeText(text); }
+    catch {
+      const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select(); document.execCommand('copy'); t.remove();
+    }
+    button.textContent = 'Скопировано';
+    setTimeout(() => { button.textContent = 'Копировать координаты'; }, 1500);
+  }
+
+  // строки статистики, у которых есть место на планете
+  const PLACED = { Planet_Footfalls: ['landing', 'Последняя посадка'], Settlements_Visited: ['settlement', 'Последнее поселение'], Organic_Planets: ['bio', 'Последняя находка'] };
+  function placed(key, latest) {
+    const [kind, label] = PLACED[key] || [], m = latest[kind];
+    if (!m) return '';
+    return '<div style="display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:2px 0 8px"><span class="dim" style="flex:1 1 200px;min-width:0;font-size:13px;text-align:left;overflow-wrap:anywhere">' +
+      label + ': ' + esc((m.name && kind !== 'landing' ? m.name + ' · ' : '') + m.body) + '</span><button data-planet="' + esc(m.key) + '" data-mark="' + esc(m.id) + '" aria-label="' + esc('Показать на карте: ' + label.toLowerCase()) + '" style="min-height:32px">Показать на карте</button></div>';
+  }
+
   // сверху только основное, остальное раскрывается по щелчку
-  function html(d) {
+  function html(d, list, latest) {
     if (!d.name) return card('Командир', '<div class="dim">В журналах игры пока нет сведений о командире. Войдите в игру один раз.</div>');
     const s = d.session, sh = d.ship, out = [];
     const mode = { Solo: 'Одиночная игра', Open: 'Открытая игра', Group: 'Закрытая группа' }[s.mode] || s.mode;
@@ -120,6 +161,7 @@
       (d.power && d.power.merits != null ? row('Заслуги перед державой', num(d.power.merits)) : '') +
       (d.power && d.power.pledged ? row('На службе державе', format(d.power.pledged, 'h')) : '') +
       (d.portrait ? '' : '<div style="margin-top:6px">' + button('add', 'Добавить портрет') + '</div>') + '</div></div>'));
+    out.push(places(list));
     if (d.rank) out.push(card('Ранги', '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));column-gap:18px">' + Object.entries(RANKS).map(([k, [label, names]]) => {
       const r = d.rank[k];
       if (r == null) return '';
@@ -158,7 +200,7 @@
         const values = d.statistics[group] || {};
         const rows = Object.entries(fields).filter(([k]) => values[k]).map(([k, text]) => {
           const [label, unit] = text.split('|');
-          return row(label, format(values[k], unit));
+          return row(label, format(values[k], unit)) + placed(k, latest);
         }).join('');
         return rows ? fold(group, title, rows) : '';
       }).join('');
@@ -172,7 +214,10 @@
   async function load() {
     if (diary.hidden || box.hidden) return;
     let next;
-    try { next = html(await (await fetch('/commander')).json()); }
+    try {
+      const [d, list, latest] = await Promise.all([fetch('/commander').then(r => r.json()), fetch('/atlas/marks').then(r => r.json()).catch(() => []), fetch('/atlas/latest').then(r => r.json()).catch(() => ({}))]);
+      next = html(d, list, latest);
+    }
     catch { if (!shown) info.innerHTML = card('Командир', '<div class="dim">Нет связи с программой.</div>'); return; }
     if (next === shown) return;
     // раскрытые списки остаются раскрытыми после обновления
@@ -182,6 +227,9 @@
   }
 
   info.addEventListener('click', e => {
+    if (e.target.dataset.coords) copy(e.target);
+    if (e.target.dataset.mark) window.showOnMap(e.target.dataset.planet, e.target.dataset.mark);
+    if (e.target.dataset.system) window.showSystem(e.target.dataset.system);
     const act = e.target.dataset.face;
     if (act === 'add') Portrait.open(load);
     if (act === 'remove') Portrait.remove(load);

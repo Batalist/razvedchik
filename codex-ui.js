@@ -18,14 +18,13 @@
     'Tourist Beacons': 'Туристические маяки', 'Notable Stellar Phenomena': 'Звёздные феномены', Community: 'Сообщество', 'Stellar Features': 'Особенности звёзд',
     'Deep Space Outpost': 'Дальний форпост', 'Inhabited System': 'Обитаемая система', Historical: 'Историческое место', Nebulae: 'Туманности', Memorials: 'Мемориалы',
     'Green Gas Giants': 'Зелёные газовые гиганты', 'Planetary Circumnavigation': 'Кругосветный маршрут', Organic: 'Жизнь', Glitches: 'Аномалии игры' };
-  const COLOR = { Emerald: 'изумруд', Lime: 'лайм', Green: 'зелёный', Turquoise: 'бирюза', Grey: 'серый', Amethyst: 'аметист', Teal: 'сине-зелёный',
-    Indigo: 'индиго', Red: 'красный', Mauve: 'лиловый', Yellow: 'жёлтый', Orange: 'оранжевый', Cyan: 'голубой', Cobalt: 'кобальт', Aquamarine: 'аквамарин',
-    Sage: 'шалфей', Ocher: 'охра', Gold: 'золотой', White: 'белый', Maroon: 'бордовый', Magenta: 'пурпурный', Blue: 'синий' };
+  const hunt = window.cxHunt, { COLOR } = hunt;
   let data = null, tab = 'bio', filter = 'all', query = '', shown = 40, current = '', place = '', orders = { poi: 'distance' };
   const openFamilies = new Set();
   const { icon, ring, place: placeIcon } = window.cxIcons;
   // вид раздела: каталог, подборка «Что искать» или лента открытий
-  let view = 'catalog', scope = 'here', gallery = false, seekData = null, feedData = null, nearest = new Map(), goalError = '';
+  let view = 'catalog', scope = 'here', gallery = false, seekData = null, feedData = null, nearest = new Map(), goalError = '', progressData = null, trip = {};
+  const places = new Map(), kin = new Map();      // свои находки и раскрытые сравнения
   try { gallery = localStorage.getItem('cxGallery') === '1'; scope = localStorage.getItem('cxScope') || 'here'; } catch {}
   const keep = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 
@@ -37,10 +36,11 @@
   .cxr .arc { stroke:var(--accent); stroke-linecap:round; }
   .cxr.some { color:var(--text); }
   .cxr.full { color:var(--bio); } .cxr.full .arc { stroke:var(--bio); }
-  #cxViews { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:10px; }
+  #cxViews { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:10px; }
   #cxViews button { display:flex; align-items:center; justify-content:center; gap:6px; padding:7px 4px; }
   #cxTabs { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); }
   #cxTabs[hidden], .cxscope[hidden] { display:none; }
+  @media (max-width:560px) { #cxViews { grid-template-columns:repeat(2,1fr); } }
   @media (max-width:460px) { #cxTabs { grid-template-columns:repeat(3,minmax(0,1fr)); } }
   #codex .item .row .lead { flex:1; min-width:0; text-align:left; white-space:normal; }
   #codex .item .row .lead > span { text-align:left; white-space:normal; min-width:0; overflow-wrap:anywhere; }
@@ -87,7 +87,7 @@
   // выбранный регион: 0 — вся галактика
   const region = () => scope === 'all' ? 0 : scope === 'here' ? data?.region || 0 : Number(scope) || 0;
   const have = e => region() ? e.regions.includes(region()) : !!e.found;
-  const possible = e => !region() || !e.can.length || e.can.includes(region());
+  const possible = e => !region() || !e.stats || e.can.includes(region());
   const counts = list => [list.filter(e => e.visited ?? have(e)).length, list.filter(e => e.visited !== undefined || possible(e) || have(e)).length];
   const status = e => have(e) ? ['got', 'Открыто'] : e.found ? ['else', 'Открыто в другом регионе'] : ['', 'Ещё не открыто'];
   const lamp = e => { const [c, t] = status(e); return '<span class="st ' + c + '" title="' + t + '">' + icon(e.family, 17) + '</span>'; };
@@ -100,8 +100,8 @@
       (e.ru && e.ru !== e.en ? ' <span class="dim">' + esc(e.en) + '</span>' : '') + '</span></span><span>' + (e.value ? cr(e.value) : '') + '</span></div></div>';
 
   function chrome() {
-    $('cxViews').innerHTML = [['catalog', 'Каталог'], ['seek', 'Что искать'], ['feed', 'Лента']].map(([k, t]) =>
-      '<button data-view="' + k + '"' + (view === k ? ' class="on"' : '') + '>' + icon(k) + t + '</button>').join('');
+    $('cxViews').innerHTML = [['catalog', 'Каталог'], ['seek', 'Что искать'], ['progress', 'Прогресс', 'goal'], ['feed', 'Лента']].map(([k, t, i]) =>
+      '<button data-view="' + k + '"' + (view === k ? ' class="on"' : '') + '>' + icon(i || k) + t + '</button>').join('');
     $('cxTabs').hidden = view !== 'catalog';
     $('cxTools').hidden = view !== 'catalog';
   }
@@ -128,12 +128,16 @@
       (goalError ? '<div class="warn card">' + esc(goalError) + '</div>' : '');
     const bodies = new Map();
     for (const x of seekData.here) { const k = x.body ? 'Тело ' + x.body : 'Замечено в этой системе'; if (!bodies.has(k)) bodies.set(k, []); bodies.get(k).push(x); }
+    const cut = (name, list) => openFamilies.has('body' + name) ? list : list.slice(0, 6);
     html += card('В этой системе', bodies.size ? [...bodies].map(([name, list]) => '<div style="margin-top:6px"><b>' + esc(name) + '</b></div>' +
-      list.map(x => '<div class="item" data-id="' + esc(x.id) + '"><div class="row head"><span class="lead"><span class="st ' + (x.fresh ? 'else' : 'got') + '">' + icon(x.family, 17) + '</span><span>' +
-        esc(x.title) + (x.goal ? ' <span class="new">цель</span>' : x.sure ? '' : ' <span class="dim">прогноз</span>') + '</span></span><span>' + (x.value ? cr(x.value) : '') + '</span></div></div>').join('')).join('') :
-      '<div class="dim">' + (seekData.system ? 'Нового здесь пока не видно. Просканируйте систему FSS: прогноз строится по телам с сигналами жизни.' : 'Жду данных игры.') + '</div>');
+      cut(name, list).map(x => '<div class="item" data-id="' + esc(x.id) + '"><div class="row head"><span class="lead"><span class="st ' + (x.fresh || x.colour?.fresh ? 'else' : 'got') + '">' + icon(x.family, 17) + '</span><span>' +
+        esc(x.title) + ' ' + hunt.badge(x) + hunt.tintLine(x) + '</span></span><span>' + (x.value ? cr(x.value) : '') + '</span></div></div>').join('') +
+      (list.length > 6 ? '<button data-more="body' + esc(name) + '">' + (openFamilies.has('body' + name) ? 'Свернуть' : 'Показать все (' + list.length + ')') + '</button>' : '') +
+      (list.some(x => x.bodyId != null && x.bodyId === seekData.near) ? '<div class="acts"><button data-scout="' + (list.every(x => x.geo) ? 'geo' : 'all') + '">' + icon('seek', 15) + ' Искать по компасу</button><span class="dim" id="cxScout"></span></div>' : '')).join('') :
+      '<div class="dim">' + (seekData.system ? 'Нового здесь пока не видно. Просканируйте систему FSS: прогноз строится по телам с сигналами жизни и геологии.' : 'Жду данных игры.') + '</div>');
+    html += card('Маршрут охоты', hunt.route(trip));
     if (r) {
-      const open = data.entries.filter(e => e.group !== 'astro' && e.can.includes(r) && !e.regions.includes(r));
+      const open = data.entries.filter(e => e.group !== 'astro' && (e.can.includes(r) || (e.group === 'geo' && !e.stats)) && !e.regions.includes(r));
       const groups = ['bio', 'geo', 'civ'].map(g => {
         const list = open.filter(e => e.group === g).sort((a, b) => (b.value || 0) - (a.value || 0) || a.en.localeCompare(b.en));
         if (!list.length) return '';
@@ -142,7 +146,9 @@
           list.slice(0, all ? list.length : 6).map(e => entry(e, false)).join('') + (list.length > 6 ? '<button data-more="' + key + '">' + (all ? 'Свернуть' : 'Показать все (' + list.length + ')') + '</button>' : '');
       }).join('');
       html += card('Не открыто в регионе ' + esc(regionName(r)), (groups || '<div class="dim">Всё, что здесь встречали игроки, у вас уже есть.</div>') +
-        '<div class="dim" style="margin-top:6px">Перечислено то, что другие пилоты уже находили в этом регионе.</div>');
+        '<div class="dim" style="margin-top:6px">Перечислено то, что другие пилоты уже находили в этом регионе. Для фумарол, гейзеров и лавовых фонтанов такой статистики нет, поэтому показаны все типы.</div>');
+      const first = hunt.pioneers(data.entries, r, openFamilies.has('pioneers'));
+      if (first) html += card('Можно стать первым', first);
     }
     return html;
   }
@@ -164,6 +170,7 @@
   async function refresh() {
     try {
       seekData = await (await fetch('/codex/seek')).json();
+      if (view === 'progress') progressData = await (await fetch('/codex/progress')).json();
       if (view === 'feed') feedData = await (await fetch('/codex/feed')).json();
     } catch {}
   }
@@ -173,6 +180,7 @@
   const safe = url => /^https:\/\//.test(url || '') ? esc(url) : '';
 
   async function load() {
+    places.clear();
     try { data = await (await fetch('/codex')).json(); } catch { return; }
     await refresh();
     draw();
@@ -207,7 +215,7 @@
     const pass = found => wanted || filter === 'all' || (filter === 'found') === found;
     if (view !== 'catalog') {
       $('cxWarn').innerHTML = '';
-      $('cxList').innerHTML = view === 'seek' ? drawSeek() : drawFeed();
+      $('cxList').innerHTML = view === 'seek' ? drawSeek() : view === 'progress' ? hunt.progress(progressData, FAMILY, openFamilies.has('regions')) : drawFeed();
       if (current) showDetail(current);
       return;
     }
@@ -265,6 +273,14 @@
     if (current) showDetail(current);
   }
 
+  // места своих находок подгружаются отдельно, чтобы карточка открывалась сразу
+  async function loadPlaces(id) {
+    places.set(id, null);
+    try { places.set(id, await (await fetch('/codex/spots?id=' + encodeURIComponent(id))).json()); } catch { places.set(id, { list: [] }); }
+    const el = current === id && box.querySelector('.item.open .spots');
+    if (el) el.innerHTML = hunt.spots(places.get(id));
+  }
+
   const details = new Map();
   async function showDetail(id) {
     const node = [...box.querySelectorAll('.item')].find(x => x.dataset.id === id);
@@ -279,7 +295,9 @@
     const can = e && e.group !== 'astro';
     let html = '<div class="acts"><button class="say">Озвучить</button>' +
       (e ? '<button data-goal="' + esc(id) + '">' + icon('goal', 15) + (seekData?.goals?.includes(id) ? ' Убрать из целей' : ' В цели') + '</button>' : '') +
-      (can ? '<button data-near="' + esc(id) + '">' + icon('seek', 15) + ' Найти ближайшее</button>' : '') + '</div>';
+      (can ? '<button data-near="' + esc(id) + '">' + icon('seek', 15) + ' Найти ближайшее</button>' : '') +
+      (e && e.group === 'bio' && e.cond ? '<button data-kin="' + (kin.has(id) ? 'off' : 'on') + '">' + icon('tiles', 15) + (kin.has(id) ? ' Скрыть сравнение' : ' Сравнить похожие') + '</button>' : '') + '</div>';
+    if (e && kin.has(id)) html += hunt.compare(e, data.entries, kin.get(id) === 'all', safe);
     const hit = nearest.get(id);
     if (hit) html += hit.wait ? '<div class="dim">Ищу в Spansh...</div>' : hit.error ? '<div class="dim">' + esc(hit.error) + '</div>' :
       !hit.list.length ? '<div class="dim">В базе Spansh мест с этой находкой нет.</div>' :
@@ -292,10 +310,10 @@
       if (e.cond) html += '<div><b>Где искать:</b></div><div class="facts">' + e.cond.split('; ').map(part => '<div>' +
         icon(/^планета/.test(part) ? 'planet' : /^атмосфера/.test(part) ? 'air' : / K$/.test(part) ? 'temp' : /^вулканизм/.test(part) ? 'fire' : /^дальше/.test(part) ? 'sun' : 'range', 16) +
         '<span>' + esc(part) + '</span></div>').join('') + '</div>';
-      if (e.can.length && regionName(data.region)) html += '<div class="dim">' + (e.can.includes(data.region) ? 'В регионе ' + esc(regionName(data.region)) + ' это уже встречали.' : 'В регионе ' + esc(regionName(data.region)) + ' это пока не встречали.') +
+      if (e.stats && regionName(data.region)) html += '<div class="dim">' + (e.can.includes(data.region) ? 'В регионе ' + esc(regionName(data.region)) + ' это уже встречали.' : 'В регионе ' + esc(regionName(data.region)) + ' это пока не встречали.') +
         (e.regions.length ? ' У вас открыто в регионах: ' + e.regions.length + '.' : '') + '</div>';
-      const colours = e.variants.filter(v => v.name);
-      if (colours.length) html += '<div><b>Варианты:</b> ' + colours.map(v => '<span class="' + (v.found ? 'bio' : 'dim') + '">' + esc(COLOR[v.name] || v.name) + '</span>').join(', ') + '</div>';
+      html += hunt.tints(e, region());
+      if (e.found && e.group !== 'astro') html += '<div class="spots">' + hunt.spots(places.get(id)) + '</div>';
     }
     if (e && e.systems.length) html += '<div><b>Встречалось в:</b> ' + e.systems.slice(0, 12).map(s => '<button class="go" data-system="' + esc(s) + '">' + esc(s) + '</button>').join(' ') +
       (e.systems.length > 12 ? ' <span class="dim">и ещё ' + (e.systems.length - 12) + '</span>' : '') + '</div>';
@@ -309,6 +327,7 @@
       if (d.source) html += '<div class="dim">Источник: ' + (safe(d.url) ? '<a target="_blank" rel="noopener" href="' + safe(d.url) + '">' + esc(d.source) + '</a>' : esc(d.source)) + '</div>';
     }
     el.innerHTML = html;
+    if (e && e.found && e.group !== 'astro' && !places.has(id)) loadPlaces(id);
     if (d) return;
     const answer = await (await fetch('/codex/entry?id=' + encodeURIComponent(id))).json();
     if (!answer.id) return;
@@ -328,7 +347,7 @@
       out.push(e.ru || e.en, e.found ? 'Уже открыто.' : 'Вы это ещё не находили.');
       if (e.cond) out.push('Где искать: ' + e.cond.replace(/(\d+)\s*[–-]\s*(\d+)\s*K(?![a-z])/g, 'от $1 до $2 кельвинов').replace(/;/g, '.'));
       const colours = e.variants.filter(v => v.name).map(v => COLOR[v.name] || v.name);
-      if (colours.length) out.push('Варианты: ' + colours.join(', '));
+      if (colours.length) out.push('Расцветки: ' + colours.join(', '));
     }
     if (p) out.push(p.name, (TYPE[p.type] || p.type) + '. ' + p.region, p.visited ? 'Вы здесь были.' : 'Вы здесь ещё не были.');
     // нейроголос русский, поэтому английский оригинал вслух не читается
@@ -337,6 +356,52 @@
     else if (d && /[а-яё]{4}/i.test(d.text)) out.push(d.text);
     else out.push('Русского описания пока нет.');
     return out;
+  }
+
+  // маршрут, сравнение, свои находки, поиск по компасу
+  async function huntClick(t) {
+    const go = t.closest('[data-route]');
+    if (go) {
+      const mode = go.dataset.route;
+      trip = { mode, wait: true }; draw();
+      let answer;
+      try { answer = await post('/codex/route', { mode }); } catch { answer = { error: 'Не получилось, попробуйте позже.' }; }
+      trip = answer.error ? { mode, error: answer.error } : { mode, data: answer };
+      if (view === 'seek') draw();
+      return true;
+    }
+    if (t.closest('[data-plan]')) {
+      try { for (const s of trip.data.stops) await post('/mapx/plan', { add: { name: s.name, pos: s.pos } }); trip.added = true; } catch { trip.error = 'Не получилось добавить маршрут, попробуйте ещё раз.'; }
+      draw();
+      return true;
+    }
+    const same = t.closest('[data-kin]');
+    if (same) {
+      const id = same.closest('.item').dataset.id;
+      if (same.dataset.kin === 'off') kin.delete(id); else kin.set(id, same.dataset.kin);
+      showDetail(id);
+      return true;
+    }
+    const lead = t.closest('[data-lead]');
+    if (lead) {
+      const p = JSON.parse(lead.dataset.lead), e = data.entries.find(x => x.id === lead.closest('.item').dataset.id);
+      let answer;
+      try { answer = await post('/compass', { action: 'go', name: e.ru || e.en, lat: p.lat, lon: p.lon, body: p.body }); } catch { answer = { error: 'Не получилось.' }; }
+      lead.textContent = answer.error || (p.here ? 'Компас ведёт' : 'Компас включится у планеты');
+      return true;
+    }
+    const scout = t.closest('[data-scout]');
+    if (scout) {
+      let answer;
+      try { answer = await post('/compass', { action: 'filter', filter: scout.dataset.scout }); if (!answer.error) answer = await post('/compass', { action: 'search', shape: 'spiral', step: 0 }); } catch { answer = { error: 'Не получилось.' }; }
+      $('cxScout').textContent = answer.error || 'Компас ведёт поиск по спирали.';
+      return true;
+    }
+    const shot = t.closest('[data-shot]');
+    if (shot) { shot.classList.toggle('big'); return true; }
+    const no = t.closest('[data-region]');
+    if (no) { scope = no.dataset.region; keep('cxScope', scope); view = 'catalog'; tab = 'bio'; current = ''; shown = 40; draw(); return true; }
+    return false;
   }
 
   box.addEventListener('click', async ev => {
@@ -358,6 +423,7 @@
       if (current === id) showDetail(id);
       return;
     }
+    if (await huntClick(t)) return;
     const viewBtn = t.closest('[data-view]');
     if (viewBtn) { view = viewBtn.dataset.view; current = ''; await refresh(); return draw(); }
     const mode = t.closest('[data-gallery]');

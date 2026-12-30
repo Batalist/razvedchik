@@ -43,10 +43,12 @@ const NEUTRAL = { female: false, manner: 'Ты весёлый.', joke: 'Можн
 
 const current = () => (config.persona && LIST[config.avatarStyle]) || NEUTRAL;
 // чем говорить: выбранный в настройках голос Windows остаётся им при любом характере
-function voice() {
+// speed — скорость речи из настроек: она умножается на темп характера и учитывается уже при синтезе
+function voice(speed = 1) {
   const chosen = SPEAKERS[config.speaker] || '';
-  const p = config.persona && LIST[config.avatarStyle];
-  return chosen && p ? { speaker: p.speaker, rate: p.rate, pitch: p.pitch } : { speaker: chosen, rate: '', pitch: '' };
+  const p = chosen && config.persona && LIST[config.avatarStyle];
+  const pace = Math.round((p && parseFloat(p.rate) || 100) * speed);
+  return { speaker: p ? p.speaker : chosen, rate: chosen && pace !== 100 ? pace + '%' : '', pitch: p ? p.pitch : '' };
 }
 // приёмы юмора выбираются по очереди, чтобы шутки не были на один лад
 const HUMOR = ['игра слов', 'преувеличение', 'самоирония штурмана', 'неожиданное бытовое сравнение', 'шутливый прогноз', 'мнимо серьёзный доклад о пустяке',

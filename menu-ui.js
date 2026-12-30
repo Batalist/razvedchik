@@ -40,7 +40,10 @@
     #tabs button.on{background:color-mix(in srgb,var(--accent) 16%,var(--card));border-color:var(--accent);color:var(--accent);font-weight:600}
     #tabs button.on::after{content:'';position:absolute;bottom:3px;left:50%;width:22px;height:3px;margin-left:-11px;border-radius:2px;background:var(--accent)}
     #detach{display:flex;align-items:center;gap:6px;min-height:34px;border-radius:8px;white-space:nowrap;font-size:13px;color:var(--dim)}
-    #detach:hover{color:var(--accent)}
+    #askhelp{display:flex;align-items:center;justify-content:center;width:34px;min-height:34px;padding:0;border-radius:8px;color:var(--dim);flex:none}
+    #askhelp[hidden]{display:none}
+    #askhelp svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6}
+    #detach:hover,#askhelp:hover{color:var(--accent)}
     #detach svg{width:18px;height:18px}
     #detach-note{margin-top:6px;font-size:13px;color:var(--accent)}
     #detach-note:empty{display:none}
@@ -81,12 +84,19 @@
   button.innerHTML = svg(ICONS.window) + '<span>В окно</span>';
   note.id = 'detach-note';
   note.setAttribute('role', 'status');
-  header.append(button);
+  const ask = document.createElement('button');
+  ask.id = 'askhelp';
+  ask.innerHTML = svg(ICONS.help);
+  ask.title = 'Справка об этой вкладке (F1)';
+  ask.setAttribute('aria-label', ask.title);
+  ask.addEventListener('click', () => window.openHelp());
+  header.append(ask, button);
   header.after(note);
 
   // отметка текущего раздела для экранных дикторов и подсказка кнопки
   function mark() {
     const on = current();
+    ask.hidden = on.dataset.tab === 'help';
     for (const b of tabs.children) b === on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
     button.title = 'Открыть вкладку «' + on.textContent + '» отдельным окном, например для второго монитора';
     button.setAttribute('aria-label', button.title);

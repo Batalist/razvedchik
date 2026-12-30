@@ -28,10 +28,12 @@ async function get(url) {
 const plain = s => String(s || '').replace(/[’‘]/g, "'").toLowerCase();
 function reduce(stats, names) {
   const number = new Map(names.map((n, i) => [plain(n), i]));
-  const list = {};
+  const list = {}, count = {};
   for (const [id, x] of Object.entries(stats))
     if (Array.isArray(x.regions)) list[id] = [...new Set(x.regions.map(r => number.get(plain(r))).filter(Boolean))];
-  return list;
+  // сколько раз запись отмечали в галактике: по этому видно, что найти проще
+  for (const [id, x] of Object.entries(stats)) if (x.count > 0) count[id] = x.count;
+  return { list, count };
 }
 
 async function ensure(force) {
@@ -44,9 +46,9 @@ async function ensure(force) {
       save('regions', map = data);
       onReady();
     }
-    if (force || !where || Date.now() - where.at > MONTH) {
-      const list = reduce(await get(STATS_URL), map.regions);
-      if (Object.keys(list).length) { save('where', where = { at: Date.now(), list }); onReady(); }
+    if (force || !where || !where.count || Date.now() - where.at > MONTH) {
+      const { list, count } = reduce(await get(STATS_URL), map.regions);
+      if (Object.keys(list).length) { save('where', where = { at: Date.now(), list, count }); onReady(); }
     }
   } catch (err) { console.error('Регионы:', err.message); }
   busy = false;
@@ -67,8 +69,10 @@ function at(pos) {
 
 module.exports = {
   ensure, at,
+  grid: () => map ? map.regionmap : null,
   names: () => map ? map.regions : [],
   // регионы, где запись уже встречали игроки
   of: id => (where && where.list[id]) || [],
+  count: id => (where && where.count && where.count[id]) || 0,
   onReady: fn => { onReady = fn; }
 };

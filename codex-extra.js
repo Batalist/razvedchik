@@ -7,6 +7,7 @@
 const fs = require('fs'), path = require('path');
 const state = require('./state.js');
 const codex = require('./codex.js');
+const colour = require('./codex-colour.js');
 
 const FILE = path.join(__dirname, 'codex-goals.json');
 const MAX_GOALS = 5;
@@ -24,23 +25,49 @@ function setGoal(id, on) {
   return { goals };
 }
 
-// виды, предсказанные на телах текущей системы, которых ещё нет в Кодексе этого региона
+// какая расцветка ожидается и какие из возможных ещё не открыты в регионе
+function tint(e, bodies, body, region) {
+  const p = body && colour.predict(e.variants, bodies, body);
+  if (!p) return null;
+  const list = p.list.map(v => ({ name: v.name, have: v.regions.includes(region), known: v.can.includes(region) }));
+  return { by: p.by, code: p.code, sure: p.sure, list, fresh: list.some(v => !v.have),
+    // ни одной из ожидаемых расцветок в статистике региона нет
+    first: e.native.includes(region) && list.every(v => !v.known && !v.have) };
+}
+
+// виды, предсказанные на телах текущей системы, которых ещё нет в Кодексе этого региона,
+// новые расцветки знакомых видов и геология
 function here() {
   const region = codex.region();
   if (!region) return [];
   const bio = new Map();
   const all = codex.entries();
   for (const e of all) if (e.group === 'bio') bio.set(e.family + '|' + e.en.split(' ').pop(), e);
-  const out = [], v = state.view();
+  const out = [], v = state.view(), system = state.systems.get(state.here.address), bodies = colour.bodiesOf(system);
   for (const b of v.bodies) {
     const p = b.prediction;
     if (!p || b.done >= b.bio) continue;
-    for (const g of p.genera) for (const s of g.species) {
-      const e = bio.get(codex.pageOf(g.genus) + '|' + s.name);
+    for (const g of p.genera) {
+      const known = g.species.map(s => ({ s, e: bio.get(codex.pageOf(g.genus) + '|' + s.name) })).filter(x => x.e);
+      // виды чужих рукавов галактики убираем: на этой планете их почти наверняка нет
+      const local = known.filter(({ e }) => colour.share(e, region) >= 0.05 || e.regions.includes(region));
+      for (const { s, e } of local.length || !p.known ? known.filter(x => local.includes(x) || goals.includes(x.e.id)) : known) {
+      const fresh = !e.regions.includes(region), goal = goals.includes(e.id);
+      const c = tint(e, bodies, bodies.get(b.id), region);
+      if (fresh || goal || (c && c.fresh)) out.push({ colour: c, id: e.id, bodyId: b.id, body: b.name, title: e.ru || e.en, family: e.family, genus: g.name,
+        value: s.value, fresh, goal, sure: !!p.known });
+      }
+    }
+  }
+  const stones = new Map(all.filter(e => colour.SURFACE.has(e.en)).map(e => [e.en, e]));
+  for (const b of system ? system.bodies.values() : []) if (b.geo) {
+    const x = bodies.get(b.id);
+    for (const en of colour.geology(x)) {
+      const e = stones.get(en);
       if (!e) continue;
       const fresh = !e.regions.includes(region), goal = goals.includes(e.id);
-      if (fresh || goal) out.push({ id: e.id, bodyId: b.id, body: b.name, title: e.ru || e.en, family: e.family, genus: g.name,
-        value: s.value, fresh, goal, sure: !!p.known });
+      if (fresh || goal) out.push({ id: e.id, bodyId: b.id, body: state.short(system, b), title: e.ru || e.en, family: e.family, genus: colour.GEO_FAMILY[e.family] || '',
+        value: 0, fresh, goal, sure: false, geo: true });
     }
   }
   // цели, замеченные в этой системе раньше
@@ -50,7 +77,7 @@ function here() {
 }
 
 function seek() {
-  return { system: state.here.system, region: codex.region(), goals, here: here().slice(0, 40) };
+  return { system: state.here.system, region: codex.region(), goals, near: state.here.bodyId ?? null, here: here().slice(0, 150) };
 }
 
 // строка для плашки цели
@@ -58,9 +85,12 @@ function onBody(name) {
   const list = here().filter(x => x.body === name && x.bodyId != null);
   if (!list.length) return '';
   const goal = list.filter(x => x.goal).map(x => x.title);
-  const fresh = [...new Set(list.filter(x => x.fresh).map(x => x.genus))];
+  const fresh = [...new Set(list.filter(x => x.fresh && !x.geo).map(x => x.genus))];
+  const shade = [...new Set(list.filter(x => !x.fresh && x.colour && x.colour.fresh).map(x => x.genus))];
+  const stones = [...new Set(list.filter(x => x.fresh && x.geo).map(x => x.genus))];
   return [goal.length && 'Ваша цель: ' + goal.slice(0, 2).join(', '),
-    fresh.length && 'Возможно новое для Кодекса: ' + fresh.slice(0, 3).join(', ')].filter(Boolean).join(' · ');
+    fresh.length && 'Возможно новое для Кодекса: ' + fresh.slice(0, 3).join(', '),
+    shade.length && 'Возможен новый цвет: ' + shade.slice(0, 2).join(', '), stones.length && 'Геология: ' + stones.slice(0, 2).join(', ')].filter(Boolean).join(' · ');
 }
 
 // штурман: один раз на каждое тело, после того как данные о системе перестали меняться
@@ -68,8 +98,11 @@ const told = new Set();
 let started = false, pending = '', since = 0;
 function watch(now = Date.now()) {
   if (!state.here.statusFresh) return;
-  const list = here();
-  const key = x => state.here.address + '|' + (x.bodyId ?? '') + '|' + (x.goal ? x.id : '');
+  // вслух — только цели, новые виды, подтверждённые новые цвета и геология планеты, у которой мы сейчас
+  const near = state.here.bodyId;
+  const list = here().filter(x => x.goal || (x.geo ? x.bodyId === near && near != null : x.fresh || (x.sure && x.colour && x.colour.sure)));
+  const kind = x => x.goal ? x.id : x.geo ? 'geo' : x.fresh ? '' : 'colour';
+  const key = x => state.here.address + '|' + (x.bodyId ?? '') + '|' + kind(x);
   // то, что уже было известно при запуске программы, не повторяем
   if (!started) { started = true; list.forEach(x => told.add(key(x))); return; }
   const next = list.filter(x => !told.has(key(x)));
@@ -82,12 +115,13 @@ function watch(now = Date.now()) {
   const where = x => x.body ? 'на теле ' + x.body : 'в этой системе';
   const goal = next.filter(x => x.goal).slice(0, 2).map(x => 'Ваша цель ' + x.title + ' может быть ' + where(x) + '.');
   const bodies = new Map();
-  for (const x of next) if (x.fresh && !x.goal) {
+  for (const x of next) if (!x.goal) {
     if (!bodies.has(where(x))) bodies.set(where(x), new Set());
-    bodies.get(where(x)).add(x.genus);
+    bodies.get(where(x)).add(x.genus + (x.fresh ? '' : ', новый цвет'));
   }
   const fresh = [...bodies].slice(0, 3).map(([place, genera]) => place + ': ' + [...genera].slice(0, 3).join(', '));
-  const text = goal.concat(fresh.length ? 'Возможны новые записи Кодекса: ' + fresh.join('; ') + '.' : []).join(' ');
+  const first = next.some(x => x.sure && !x.goal && x.colour && x.colour.sure && x.colour.first);
+  const text = goal.concat(fresh.length ? 'Возможны новые записи Кодекса: ' + fresh.join('; ') + '.' : [], first ? 'Такой расцветки в базе этого региона ещё нет.' : []).join(' ');
   state.say(text, true, 'Codex');
 }
 
@@ -118,4 +152,4 @@ async function near(id) {
   }
 }
 
-module.exports = { setGoal, seek, onBody, watch, near };
+module.exports = { goals: () => goals, tint, setGoal, seek, onBody, watch, near };

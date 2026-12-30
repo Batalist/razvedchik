@@ -34,4 +34,4 @@ for (const e of found.values()) {
 console.log('находок', total, '· без данных о планете', noScan, '· род угадан', genus, '· вид угадан', species);
 console.log([...misses.keys()].sort().join('\n'));
 const v = state.view();
-console.log(JSON.stringify({ system: v.system, known: v.known, verdict: v.verdict, unsold: { carto: v.unsold.carto, bodies: v.unsold.cartoBodies, organic: v.unsold.organic, samples: v.unsold.samples } }));
+console.log(JSON.stringify({ system: v.system, known: v.known, verdict: v.verdict, unsold: { carto: v.unsold.carto, systems: v.unsold.systems, organic: v.unsold.organic, samples: v.unsold.samples } }));

@@ -27,8 +27,6 @@
   // вне самой программы (о программе, поддержка) переносы нужны во всех абзацах
   if (!document.getElementById('tabs')) for (const block of document.querySelectorAll('p, li')) apply(block, 0);
   else {
-    const help = document.getElementById('help');
-    if (help) for (const block of help.querySelectorAll('p, li')) apply(block, 0);
     // «Корабль» и «Командир» перерисовываются по ходу игры, поэтому следим за изменениями; короткие подписи не трогаем
     document.head.insertAdjacentHTML('beforeend', `<style>
       #ship, #commander { text-align: justify; }

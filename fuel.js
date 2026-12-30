@@ -139,6 +139,7 @@ function check(dir) {
 // сам ищет заправку, когда топлива мало, и сообщает о прибытии
 function watch(dir) {
   const h = state.here;
+  if (state.away()) return;                                // в ТРП и пешком о заправке корабля не напоминаем
   alerts = check(dir);
   // голосом один раз на каждую ситуацию, а не после каждого прыжка
   const key = alerts.map(a => a.key).join('|');
@@ -167,6 +168,6 @@ function view() {
     plotted: system === found.from ? found.plotted : null, options };
 }
 
-const warnings = () => alerts.map(a => a.text);
+const warnings = () => state.away() ? [] : alerts.map(a => a.text);
 
 module.exports = { search, watch, view, routes, warnings };

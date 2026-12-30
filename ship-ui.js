@@ -31,14 +31,14 @@
 
   // советуемый приоритет отключения: чем больше номер, тем раньше модуль отключится при нехватке энергии
   const ADVICE = [
-    [/^int_engine/, 1, 'Без двигателей не уйти от нападения.'],
+    [/^int_(mkiiagileboost_)?engine/, 1, 'Без двигателей не уйти от нападения.'],
     [/^int_hyperdrive/, 1, 'Нужен, чтобы прыгнуть и спастись.'],
     [/^int_(guardian)?powerdistributor/, 1, 'Питает форсаж и двигатели.'],
     [/^int_shieldgenerator/, 1, 'Главная защита корабля.'],
-    [/^int_lifesupport/, 2, 'Без него при разбитом кокпите пойдёт запас кислорода.'],
-    [/^int_sensors/, 2, 'Нужны, чтобы видеть цели, но для бегства менее важны.'],
-    [/^int_(guardianfsdbooster|shieldcellbank|guardianshieldreinforcement)/, 2, 'Помогает уйти и выжить.'],
-    [/^hpt_(plasmapointdefence|heatsinklauncher|chafflauncher|electroniccountermeasure|shieldbooster)/, 2, 'Защитный модуль: пригодится при отходе.'],
+    [/^int_lifesupport/, 1, 'Без него при разбитом кокпите пойдёт запас кислорода.'],
+    [/^int_sensors/, 1, 'Нужны, чтобы видеть, от кого уходить.'],
+    [/^int_(guardianfsdbooster|shieldcellbank|guardianshieldreinforcement)/, 3, 'Помогает уйти и выжить.'],
+    [/^hpt_(plasmapointdefence|heatsinklauncher|chafflauncher|electroniccountermeasure|shieldbooster)/, 3, 'Защитный модуль: пригодится при отходе.'],
     [/^int_repairer/, 3, 'Ремонт можно включить вручную, когда понадобится.'],
     [/_(fixed|gimbal|turret)_(small|medium|large|huge)/, 3, 'При нехватке энергии лучше потерять орудия, чем двигатели и щит.'],
     [/^int_(fuelscoop|dockingcomputer|supercruiseassist|dronecontrol|multidronecontrol|refinery|fighterbay|buggybay|fsdinterdictor)|^hpt_(crimescanner|cargoscanner|cloudscanner|mrascanner|xenoscanner)/, 4, 'Для боя и бегства не нужен.'],
@@ -46,10 +46,12 @@
   ];
   function advice(m) {
     const found = draws[m.Slot] > 0 && ADVICE.find(([test]) => test.test(m.Item));
-    return found ? { priority: found[1], why: found[2] } : null;
+    // для главных модулей приоритет берётся из расчёта аварийной энергии: туда входит то, что поместится в 40% мощности
+    const want = wants[m.Slot];
+    return found ? { priority: want || found[1], why: found[2] + (want > found[1] ? ' Но вместе с остальным в аварийные 40% мощности он не поместится.' : '') } : null;
   }
 
-  let draws = {};
+  let draws = {}, wants = {};
   function hint(m) {
     const a = advice(m);
     if (!a) return '';
@@ -73,22 +75,26 @@
   picker.className = 'card'; picker.hidden = true;
   picker.innerHTML = '<h2>Корабль</h2><select aria-label="Выбор корабля" style="width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px"></select>';
   const choose = picker.querySelector('select');
-  // два подраздела: обзор корабля и бортинженер
+  // подразделы: обзор, готовность, сборки, замена, склад и бортинженер
   const parts = document.createElement('div');
   parts.className = 's3d'; parts.style.margin = '10px 0';
-  parts.innerHTML = '<button data-part="view">Обзор</button><button data-part="engineer">Бортинженер</button>';
+  parts.innerHTML = '<button data-part="view">Обзор</button><button data-part="ready">Готовность</button><button data-part="builds">Сборки</button><button data-part="swap">Замена</button><button data-part="storage">Склад</button><button data-part="engineer">Бортинженер</button>';
   const overview = document.createElement('div'), workshop = document.createElement('div');
   const engineer = Engineer.create();
   overview.append(head, schema.el, rest);
   workshop.append(engineer.el);
-  box.append(picker, parts, overview, workshop);
+  const PANELS = { view: { el: overview }, engineer: { el: workshop }, ready: ShipReady.create(), builds: ShipBuilds.builds(), swap: ShipBuilds.swap(), storage: ShipBuilds.storage() };
+  box.append(picker, parts, ...Object.values(PANELS).map(p => p.el));
+  let shownPart = 'view';
   function part(name) {
-    overview.hidden = name === 'engineer'; workshop.hidden = !overview.hidden;
-    for (const b of parts.children) b.classList.toggle('on', b.dataset.part === name);
+    shownPart = PANELS[name] ? name : 'view';
+    for (const [id, p] of Object.entries(PANELS)) p.el.hidden = id !== shownPart;
+    for (const b of parts.children) { b.classList.toggle('on', b.dataset.part === shownPart); b.setAttribute('aria-pressed', String(b.dataset.part === shownPart)); }
+    if (PANELS[shownPart].update && !box.hidden) PANELS[shownPart].update(choose.value);
     localStorage.setItem('shipPart', name);
   }
   parts.addEventListener('click', e => { if (e.target.dataset.part) part(e.target.dataset.part); });
-  part(localStorage.getItem('shipPart') === 'engineer' ? 'engineer' : 'view');
+  part(localStorage.getItem('shipPart') || 'view');
   const load = async () => (await fetch('/ship' + (choose.value ? '?id=' + choose.value : ''))).json();
   let listed = '';
   function ships(list = []) {
@@ -156,13 +162,14 @@
   let shown = ['', ''];
   function paint(d) {
     ships(d.fleet);
-    draws = (d.power || {}).draw || {};
+    draws = (d.power || {}).draw || {}; wants = d.wants || {};
     const next = html(d);
     if (next[0] !== shown[0]) head.innerHTML = next[0];
     if (next[1] !== shown[1]) rest.innerHTML = next[1];
     shown = next;
     schema.update(d.ship, d.power, d.current !== false);
     engineer.update(d, choose.value);
+    if (PANELS[shownPart].update) PANELS[shownPart].update(choose.value);
   }
 
   async function watch() {

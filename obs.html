@@ -21,16 +21,48 @@
   #pilot canvas { width: 180px; height: 180px; }
   #say { display: inline-block; padding: 1px 8px; border-radius: 5px; background: rgba(0,0,0,.75); color: #fff; font-size: 14px; }
   [hidden] { display: none !important; }
+  body.compass { padding: 0; }
+  #compass { position: relative; width: 360px; height: 450px; filter: drop-shadow(0 0 2px #000); font-family: "Segoe UI", system-ui, sans-serif; }
+  #compass svg { position: absolute; left: 0; top: 0; overflow: visible; }
+  /* кольцо наклонено к горизонту, надписи остаются прямыми */
+  #cdial { transform-origin: 180px 180px; transform: perspective(900px) rotateX(55deg); }
+  #compass text { text-anchor: middle; }
+  #compass .turn { transform-origin: 180px 180px; transition: transform .3s ease-out; }
+  #compass .digits { font-family: Bahnschrift, "Segoe UI", sans-serif; }
+  #cpulse { animation: pulse .9s ease-in-out infinite alternate; }
+  #cback { animation: pulse .6s ease-in-out infinite alternate; }
+  @keyframes pulse { to { opacity: .25; } }
 </style>
 <body>
   <div id="plate" hidden></div>
   <div id="target" hidden></div>
   <div id="pilot" hidden><canvas width="360" height="360"></canvas><div id="say"></div></div>
+<div id="compass" style="display:none">
+<svg id="cdial" width="360" height="360" viewBox="0 0 360 360">
+  <defs><radialGradient id="cshade"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset=".82" stop-color="#000" stop-opacity=".44"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>
+  <circle cx="180" cy="180" r="150" fill="url(#cshade)"/>
+  <circle cx="180" cy="180" r="128" fill="none" stroke="#ff9a2e" stroke-opacity=".4"/>
+  <g id="crose" class="turn"></g>
+  <path id="carc" fill="none" stroke-width="4" stroke-linecap="round"/>
+  <circle id="cpulse" cx="180" cy="180" r="118" fill="none" stroke="#5fd38d" stroke-width="3"/>
+  <polygon points="180,50 173,36 187,36" fill="#fff"/>
+  <g id="cback"><path id="cbackpath" d="M162 250 V232 A18 18 0 0 1 198 232 V246 M188 238 L198 250 L208 238" fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g id="cplant" class="turn" style="display:none"><g id="csprout"><circle cx="180" cy="52" r="19" fill="#071410" id="cbadge" stroke="#5fd38d" stroke-width="2.5"/><g id="cleaf"><path d="M180 64V51" stroke="#5fd38d" stroke-width="3" stroke-linecap="round"/><path d="M180 55C172 56 168 51 168 44C175 43 180 47 180 55ZM180 51C180 43 185 39 193 40C193 48 188 52 180 51Z" fill="#5fd38d"/></g><g id="cvolcano" style="display:none"><path d="M167 62L176 48H184L193 62Z" fill="#ffb45c"/><path d="M178 45Q174 42 177 38M183 45Q187 42 184 38" fill="none" stroke="#ffb45c" stroke-width="2.5" stroke-linecap="round"/></g></g></g>
+  <g id="cneedle" class="turn"><path id="cmark" d="M180,24 L196,52 L180,44 L164,52 Z" stroke="#1a1005" stroke-width="1.5"/></g>
+</svg>
+<svg width="360" height="450" viewBox="0 0 360 450">
+  <text id="ctitle" x="180" y="87" fill="#dbe6f0" font-size="13"></text>
+  <rect id="cplate" x="40" y="292" width="280" height="104" rx="10" fill="#070b10" fill-opacity=".65"/>
+  <text id="cdist" class="digits" x="180" y="328" fill="#fff" font-size="32"></text>
+  <text id="chint" x="180" y="352" font-size="15" font-weight="600"></text>
+  <text id="cmore" x="180" y="388" fill="#b9c8d6" font-size="13"></text>
+</svg>
+</div>
 <script src="/avatar.js"></script>
 <script>
 'use strict';
 // Только читает: голос и очередь подсказок остаются у плашки на компьютере.
-// Параметры адреса: part=plate, part=target или part=pilot, size=12…60, opacity=0…100, align=right или center, valign=bottom.
+// Параметры адреса: part=plate, part=target, part=pilot или part=compass, size=12…60, opacity=0…100, align=right или center, valign=bottom.
 const query = new URLSearchParams(location.search);
 const part = query.get('part');
 const number = (name, min, max) => query.has(name) && Number.isFinite(Number(query.get(name))) ? Math.min(max, Math.max(min, Number(query.get(name)))) : null;
@@ -84,6 +116,119 @@ async function refresh() {
   pilot.hidden = !mode;
   if (mode) caption.textContent = captions[mode];
   setTimeout(refresh, 1000);
+}
+
+// компас на планете: только отдельным источником ?part=compass, положение и размер задаются в OBS
+if (part === 'compass') {
+  document.body.classList.add('compass');
+  const $ = id => document.getElementById(id), box = $('compass');
+  const show = (id, on) => { $(id).style.display = on ? '' : 'none'; };
+  const el = (name, attrs, text) => {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    if (text) node.textContent = text;
+    return node;
+  };
+  // источник любого размера: компас подгоняется целиком
+  const fit = () => { box.style.zoom = Math.min(innerWidth / 360, innerHeight / 450); };
+  addEventListener('resize', fit);
+  fit();
+  for (let a = 0; a < 360; a += 10) {
+    $('crose').append(el('line', { x1: 180, y1: 52, x2: 180, y2: 52 + (a % 90 === 0 ? 14 : a % 30 === 0 ? 10 : 5), stroke: '#ffb45c', 'stroke-width': a % 30 === 0 ? 2 : 1, transform: 'rotate(' + a + ' 180 180)' }));
+  }
+  ['С', 'В', 'Ю', 'З'].forEach((letter, n) => $('crose').append(el('text', { x: 180, y: 86, fill: n ? '#ffc27a' : '#fff', 'font-size': 17, 'font-weight': 700, class: 'digits', transform: 'rotate(' + n * 90 + ' 180 180)' }, letter)));
+  const angle = { crose: 0, cneedle: 0, cplant: 0 };
+  const rotate = (id, to) => {          // кратчайшим путём
+    angle[id] += (((to - angle[id]) % 360) + 540) % 360 - 180;
+    $(id).style.transform = 'rotate(' + angle[id] + 'deg)';
+  };
+  const ru = (x, digits) => x.toLocaleString('ru-RU', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const far = m => m < 1000 ? Math.round(m) + ' м' : ru(m / 1000, m < 100000 ? 1 : 0) + ' км';
+  const time = s => s < 60 ? s + ' с' : s < 3600 ? Math.floor(s / 60) + ' мин ' + s % 60 + ' с' : Math.floor(s / 3600) + ' ч ' + Math.floor(s % 3600 / 60) + ' мин';
+  const short = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
+  let side = 0;
+
+  function paint(c) {
+    const guide = c.active && c.has && !c.otherBody, plant = c.plant;
+    show('cplant', plant && plant.turn != null);
+    if (plant && plant.turn != null) {
+      rotate('cplant', plant.turn);
+      const geo = plant.kind === 'geo';
+      show('cleaf', !geo); show('cvolcano', geo); $('cbadge').setAttribute('stroke', geo ? '#ffb45c' : '#5fd38d');
+      $('csprout').setAttribute('transform', 'rotate(' + -plant.turn + ' 180 52)');
+    }
+    // без цели по координатам компас целиком показывает растение
+    if (plant && !guide) return paintPlant(c, plant);
+    const turn = guide && !c.arrived ? c.turn : null;
+    const aligned = turn != null && Math.abs(turn) <= 3;
+    const color = c.arrived || aligned ? '#5fd38d' : '#ff9a2e';
+    box.style.opacity = c.opacity / 100;
+    $('ctitle').textContent = short([c.target.name, !c.searching && c.target.lat.toFixed(4) + ', ' + c.target.lon.toFixed(4)].filter(Boolean).join('  ·  '), 52);
+    if (guide && c.heading != null) rotate('crose', -c.heading);
+    show('cneedle', turn != null);
+    if (turn != null) rotate('cneedle', turn);
+    $('cmark').setAttribute('fill', color);
+    show('cpulse', guide && c.arrived);
+    // дуга от носа корабля до цели
+    const a = (turn || 0) * Math.PI / 180;
+    $('carc').setAttribute('d', turn != null && !aligned ? 'M180 60 A120 120 0 0 ' + (turn > 0 ? 1 : 0) + ' ' + (180 + 120 * Math.sin(a)) + ' ' + (180 - 120 * Math.cos(a)) : '');
+    $('carc').setAttribute('stroke', color);
+    // цель за спиной: значок разворота, около 180° сторона не скачет
+    if (turn == null || Math.abs(turn) < 135) side = 0;
+    else if (!side || Math.abs(turn) < 170) side = turn > 0 ? 1 : -1;
+    show('cback', side !== 0);
+    $('cbackpath').setAttribute('stroke', color);
+    $('cbackpath').setAttribute('transform', side < 0 ? 'matrix(-1 0 0 1 360 0)' : '');
+    const hint = !guide ? [c.otherBody ? 'Цель на другом небесном теле' : 'Жду координаты от игры']
+      : c.arrived ? ['Вы у цели'] : c.turn == null ? ['Курс на цель ' + c.bearing + '°'] : aligned ? ['Курс верный']
+      : side ? ['Цель за спиной', 'разворот ' + (side > 0 ? 'вправо' : 'влево')] : [(c.turn > 0 ? 'Вправо ' : 'Влево ') + Math.abs(c.turn) + '°'];
+    $('chint').replaceChildren(...hint.map((line, i) => el('tspan', { x: 180, dy: i ? 17 : 0 }, line)));
+    $('chint').setAttribute('fill', c.otherBody ? '#ff6b5e' : color);
+    $('cdist').textContent = guide ? far(c.distance) : '—';
+    const more = !guide ? [c.otherBody ? short(c.target.body, 40) : 'Они появляются у поверхности планеты']
+      : c.note ? [c.note] : [!c.arrived && 'курс ' + c.bearing + '°', c.eta != null && '≈ ' + time(c.eta), c.descent != null && 'угол вниз ' + c.descent + '°', c.arrived && 'точность около ' + far(c.arrive)].filter(Boolean);
+    const rows = [more.join('  ·  '), plant && plant.line].filter(Boolean);
+    lines('cmore', rows);
+    fitPlate(hint.length > 1, rows.length > 1);
+  }
+  // при двух строках снизу текст поднимается или подложка становится выше
+  const fitPlate = (tall, two) => { $('cmore').setAttribute('y', two && !tall ? 372 : 388); $('cplate').setAttribute('height', two && tall ? 122 : 104); };
+  const lines = (id, list) => $(id).replaceChildren(...list.map((line, i) => el('tspan', { x: 180, dy: i ? 17 : 0 }, line)));
+
+  function paintPlant(c, p) {
+    const turn = p.turn, aligned = turn != null && Math.abs(turn) <= 3, color = p.arrived || aligned ? '#5fd38d' : '#ff9a2e';
+    box.style.opacity = c.opacity / 100;
+    $('ctitle').textContent = p.title;
+    if (c.heading != null) rotate('crose', -c.heading);
+    show('cneedle', false);
+    show('cpulse', p.arrived);
+    const a = (turn || 0) * Math.PI / 180;
+    $('carc').setAttribute('d', turn != null && !aligned ? 'M180 60 A120 120 0 0 ' + (turn > 0 ? 1 : 0) + ' ' + (180 + 120 * Math.sin(a)) + ' ' + (180 - 120 * Math.cos(a)) : '');
+    $('carc').setAttribute('stroke', color);
+    if (turn == null || Math.abs(turn) < 135) side = 0;
+    else if (!side || Math.abs(turn) < 170) side = turn > 0 ? 1 : -1;
+    show('cback', side !== 0);
+    $('cbackpath').setAttribute('stroke', color);
+    $('cbackpath').setAttribute('transform', side < 0 ? 'matrix(-1 0 0 1 360 0)' : '');
+    $('cdist').textContent = p.big;
+    lines('chint', [p.hint]);
+    $('chint').setAttribute('fill', color);
+    lines('cmore', [p.more]);
+    fitPlate(false, false);
+  }
+
+  (async function follow() {
+    let wait = 1000;
+    try {
+      const c = await (await fetch('/compass', { cache: 'no-store', signal: AbortSignal.timeout(4000) })).json();
+      // как и поверх игры: в картах и меню компас прячется
+      const on = (c.show ?? c.active) && !c.hidden;
+      if (on) paint(c);
+      box.style.display = on ? '' : 'none';
+      if (c.show) wait = 250;
+    } catch { box.style.display = 'none'; }
+    setTimeout(follow, wait);
+  })();
 }
 
 (function draw(now) {

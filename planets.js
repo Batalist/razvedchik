@@ -16,7 +16,7 @@ function convert(x) {
   if (!CLASS[x.subType]) return null;
   return { cls: CLASS[x.subType], atmosphere: atmosphere(x.atmosphereType), temperature: x.surfaceTemperature || 0, gravity: x.gravity || 0,
     volcanism: !x.volcanismType || /^no /i.test(x.volcanismType) ? '' : x.volcanismType.toLowerCase(),
-    ls: x.distanceToArrival || 0, landable: !!x.isLandable };
+    ls: x.distanceToArrival || 0, landable: !!x.isLandable, parents: x.parents || [], materials: Object.entries(x.materials || {}) };
 }
 
 // все тела системы из базы — для списка на вкладке «Разведка»; свои сканы они не заменяют
@@ -25,7 +25,7 @@ function baseBodies(list) {
   for (const x of list) {
     if (x.bodyId == null || (x.type !== 'Star' && x.type !== 'Planet')) continue;
     const b = fromSpansh(x), star = b.kind === 'star';
-    out.set(x.bodyId, { name: b.name, star: star ? b.type : '', ls: b.ls, gravity: b.gravity, landable: b.landable, terraformable: b.terraform, materials: b.materials,
+    out.set(x.bodyId, { name: b.name, star: star ? b.type : '', mass: b.mass, parents: x.parents || [], volcanism: star ? '' : (b.volcanism || '').toLowerCase(), ls: b.ls, gravity: b.gravity, landable: b.landable, terraformable: b.terraform, materials: b.materials,
       cls: star ? '' : String(b.type || '').replace(/^Class (\w+) gas giant$/, 'Sudarsky class $1 gas giant').replace('water-based', 'water based').replace('ammonia-based', 'ammonia based'),
       atmosphere: star ? '' : atmosphere(x.atmosphereType) });
   }
@@ -58,4 +58,4 @@ async function watch() {
   } finally { busy = false; }
 }
 
-module.exports = { watch, convert, atmosphere };
+module.exports = { baseBodies, watch, convert, atmosphere };

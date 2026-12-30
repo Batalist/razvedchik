@@ -46,7 +46,7 @@ def say(model, chunk, speaker, rate, pitch):
 
 
 def speak(model, text, speaker, path, rate='', pitch=''):
-    samples = array.array('h')
+    samples = array.array('h', [0] * (RATE // 10))   # короткая тишина, чтобы звуковая карта успела проснуться
     pause = [0] * (RATE // 5)
     for chunk in chunks(prepare(text)):
         audio = say(model, chunk, speaker, rate, pitch)
@@ -54,7 +54,7 @@ def speak(model, text, speaker, path, rate='', pitch=''):
         audio = audio / max(1.0, float(audio.abs().max()) / 0.98)
         samples.extend((audio.clamp(-1, 1) * 32767).to(torch.int16).tolist())
         samples.extend(pause)
-    if not samples:
+    if len(samples) <= RATE // 10:
         raise ValueError('нечего произносить')
     with wave.open(path, 'wb') as f:
         f.setnchannels(1)

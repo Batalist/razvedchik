@@ -37,7 +37,7 @@ function handle(e) {
     case 'FSDJump': case 'CarrierJump': case 'Location':
       system = e.StarSystem; address = e.SystemAddress;
       station = e.Docked ? e.StationName_Localised || e.StationName || '' : '';
-      put('visit', e, { jump: e.JumpDist || 0, arrived: e.event !== 'Location' });
+      put('visit', e, { jump: e.JumpDist || 0, arrived: e.event !== 'Location', pos: e.StarPos || null });
       break;
     case 'Docked':
       station = e.StationName_Localised || e.StationName || '';
@@ -216,11 +216,21 @@ function exploration(of) {
   return out;
 }
 
-// разделы записи за период
-function compose(from, to) {
-  const list = [...facts.values()].filter(x => x.t >= from && x.t <= to).sort((a, b) => a.t < b.t ? -1 : a.t > b.t ? 1 : 0);
+// события по порядку; список пересобирается, только когда появились новые
+let sorted = [], sortedSize = 0;
+function between(from, to) {
+  if (sortedSize !== facts.size) { sorted = [...facts.values()].sort((a, b) => a.t < b.t ? -1 : a.t > b.t ? 1 : 0); sortedSize = facts.size; }
+  const find = (t, after) => { let a = 0, b = sorted.length; while (a < b) { const m = (a + b) >> 1; if (after ? sorted[m].t <= t : sorted[m].t < t) a = m + 1; else b = m; } return a; };
+  return sorted.slice(find(from, false), find(to, true));
+}
+
+// разделы записи за период; notes — заметки командира, сделанные на ходу
+function compose(from, to, notes = []) {
+  const list = between(from, to), mine = notes.map(n => time(n.t) + ' · ' + [n.body || n.system, n.text].filter(Boolean).join(': '));
+  // состояние корабля известно только сейчас: в записи о давних полётах его нет
+  const recent = Date.now() - Date.parse(to) < 86400000;
   const by = groupBy(list, x => x.kind), of = kind => by.get(kind) || [];
-  if (!list.length) { const research = researchNotes(from, to); return research.length ? section('ИССЛЕДОВАНИЯ', research) : 'За это время записей о полётах нет.'; }
+  if (!list.length) return [section('МОИ ЗАМЕТКИ', mine), section('ИССЛЕДОВАНИЯ', researchNotes(from, to))].filter(Boolean).join('\n\n') || 'За это время записей о полётах нет.';
   const visits = of('visit');
   const bio = limit(of('sample').map(x => time(x.t) + ' · ' + x.name + ' — ' + at(x.body, x.system) + '.'), 30);
   const lifeSignals = of('signals').filter(x => x.bio);
@@ -230,15 +240,16 @@ function compose(from, to) {
   const poi = places(visits);
   return [
     section('МАРШРУТ', route(list)),
+    section('МОИ ЗАМЕТКИ', mine),
     section('ИНТЕРЕСНЫЕ МЕСТА НА ПУТИ', poi.length ? limit(poi) : visits.length ? ['Систем из каталога интересных мест на пути не было.'] : []),
     section('ИССЛЕДОВАНИЯ', exploration(of).concat(researchNotes(from, to))),
     section('БИОЛОГИЯ', bio),
     section('ГЕОЛОГИЯ И АНОМАЛИИ', geo),
     section('ТОРГОВЛЯ', trade(of)),
     section('ИНЦИДЕНТЫ', (l => l.length ? limit(l, 15) : ['Без происшествий.'])(incidents(of('incident')))),
-    section('СОСТОЯНИЕ КОРАБЛЯ', shipState())
+    section('СОСТОЯНИЕ КОРАБЛЯ', recent ? shipState() : [])
   ].filter(Boolean).join('\n\n');
 }
 const section = (title, lines) => lines.length ? title + '\n' + lines.join('\n') : '';
 
-module.exports = { handle, compose };
+module.exports = { handle, compose, between, bodyName, size: () => facts.size };

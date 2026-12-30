@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Свободно для некоммерческого использования, см. файл LICENSE.
 'use strict';
-// Снимает иллюстрации для справки с запущенной программы: node help/shots.js
+// Снимает иллюстрации для справки и README с запущенной программы: node help/shots.js
+// На снимках видны системы вокруг корабля, поэтому перед публикацией лучше снимать с копии журналов (ED_JOURNALS).
 const fs = require('fs'), path = require('path'), os = require('os');
 const { spawn } = require('child_process');
 const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
@@ -11,18 +12,24 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // снимки игроков в картинки справки не попадают, а пока грузятся, ещё и сдвигают страницу
 const HIDE = "document.querySelector('#photos').style.display='none';";
+// карточка «Разведки» раскрывается, даже если сейчас она свёрнута в строку
+const fold = id => `document.querySelector('#stack .fold:has(#${id}) details').open = true;`;
 const press = text => `[...document.querySelectorAll('#ship button')].find(b => b.textContent.startsWith('${text}')).click();`;
 const pick = text => `{ const s = document.querySelector('#ship select[aria-label="Выбор корабля"]'); s.value = [...s.options].find(o => o.textContent.includes('${text}')).value; s.dispatchEvent(new Event('change')); }`;
 // виды «Кодекса» и «Карты» для README
 const DOCS = '../docs/screenshots';
 const codexTab = text => `[...document.querySelectorAll('#cxTabs button')].find(b => b.textContent.startsWith('${text}')).click();`;
-const mapMode = (scope, view) => `document.querySelector('#map [data-scope="${scope}"]').click(); document.querySelector('#map [data-view="${view}"]').click();`;
+const mapMode = (scope, view) => `document.querySelector('#map [data-part="map"]').click(); document.querySelector('#map [data-scope="${scope}"]').click(); document.querySelector('#map [data-view="${view}"]').click();`;
+const click = css => `document.querySelector('${css}').click();`;
+const mapButton = text => `[...document.querySelectorAll('#map button')].find(b => b.offsetParent && b.textContent.startsWith('${text}')).click();`;
+const later = (code, ms) => `(async () => { await new Promise(r => setTimeout(r, ${ms})); ${code} })();`;
 // раскрытая карточка находки; описание и перевод подгружаются не сразу, поэтому их ждём
 const CARD = codexTab('Биология') + `(async () => {
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const family = () => [...document.querySelectorAll('#cxList .family')].find(f => f.textContent.includes('Бактерии'));
   if (family().textContent.includes('▸')) family().click();
-  [...document.querySelectorAll('#cxList .item')].find(i => i.textContent.includes('Acies')).querySelector('.head').click();
+  await wait(800);
+  [...document.querySelectorAll('#cxList .item')].find(i => i.textContent.includes('Alcyoneum')).querySelector('.head').click();
   for (let i = 0; i < 60; i++) {
     await wait(500);
     const d = document.querySelector('#cxList .detail');
@@ -33,31 +40,42 @@ const CARD = codexTab('Биология') + `(async () => {
 // [имя файла, вкладка, что сделать перед снимком, CSS-селектор первого и последнего блока в кадре]
 const SHOTS = [
   ['start', 'Разведка', '', '#warnings', '#chart'],
-  ['seek', 'Разведка', HIDE, '#seek', '#seek'],
-  ['materials', 'Разведка', HIDE + "document.querySelector('#materials summary')?.click()", '#materials', '#materials'],
-  ['bodies', 'Разведка', '', '#bodiesTitle', '#bodies'],
+  ['seek', 'Разведка', fold('seek') + HIDE, '#stack .fold:has(#seek)', '#stack .fold:has(#seek)'],
+  ['materials', 'Разведка', fold('materials') + HIDE + "document.querySelector('#materials summary')?.click()", '#stack .fold:has(#materials)', '#stack .fold:has(#materials)'],
+  ['bodies', 'Разведка', fold('bodies'), '#stack .fold:has(#bodies)', '#stack .fold:has(#bodies)'],
   ['codex', 'Кодекс', '', '#codex', '#codex'],
   ['codex-geology', 'Кодекс', codexTab('Геология'), '#codex', '#codex', DOCS],
   ['codex-civilizations', 'Кодекс', codexTab('Цивилизации'), '#codex', '#codex', DOCS],
   ['codex-stars', 'Кодекс', codexTab('Звёзды'), '#codex', '#codex', DOCS],
   ['codex-places', 'Кодекс', codexTab('Интересные'), '#codex', '#codex', DOCS],
   ['codex-card', 'Кодекс', CARD, '#cxList .item:has(.detail)', '#cxList .item:has(.detail)', DOCS],
-  ['map', 'Карта', '', '#map', '#mlegend'],
+  ['codex-seek', 'Кодекс', click('#codex [data-view="seek"]'), '#codex', '#codex', DOCS],
+  ['codex-progress', 'Кодекс', click('#codex [data-view="progress"]'), '#codex', '#codex', DOCS],
+  ['map', 'Карта', mapMode('galaxy', '2d') + mapButton('Показать всё'), '#map', '#mlegend'],
   ['map-3d', 'Карта', mapMode('galaxy', '3d'), '#map', '#mlegend', DOCS],
   ['map-system', 'Карта', mapMode('system', '2d'), '#map', '#mlegend', DOCS],
+  ['expedition', 'Карта', mapMode('galaxy', '2d') + `for (const d of document.querySelectorAll('#mxcards details')) d.open = d.textContent.trim().startsWith('Экспедиция');`, '#mxcards', '#mxcards', DOCS],
+  // нужна сохранённая точка на планете, у которой стоит командир
+  ['planet', 'Карта', click('#map [data-part="planet"]') + click('#map [data-sub="compass"]') + later(click('#clist [data-go]'), 2000), '#map section:has(~ section #cstart)', '#map section:has(#cstart)', DOCS],
+  // первая планета в списке: её следы и находки
+  ['atlas', 'Карта', click('#map [data-part="planet"]') + click('#map [data-sub="atlas"]') + later(`const k=[...document.querySelectorAll('#map [data-key]')]; (k.find(b => b.textContent.includes(' км')) || k[0]).click();`, 1500), '#abody section:has(canvas)', '#abody section:has(canvas)', DOCS],
   ['scanner', 'Сканер', '', '#scanner section:nth-of-type(1)', '#scanner section:nth-of-type(1)'],
-  ['route', 'Сканер', '', '#route-card', '#scanner section:nth-of-type(3)'],
-  ['voice', 'Сканер', '', '#scanner section:nth-of-type(3)', '#scanner section:nth-of-type(3)'],
+  ['scan-found', 'Сканер', '', '#sfound', '#sfound', DOCS],
+  ['route', 'Сканер', '', '#route-card', '#route-card'],
+  ['voice', 'Сканер', '', '#scanner section:has(#q)', '#scanner section:has(#q)'],
   ['ship', 'Корабль', '', '#ship section:has(canvas)', '#ship section:has(canvas)'],
   ['shipinfo', 'Корабль', '', '#ship section:has(.sbar)', '#ship section:has(.sbar)'],
   ['holds', 'Корабль', press('Внутри'), '#ship section:has(canvas)', '#ship section:has(canvas)'],
   ['catalog', 'Корабль', pick('Anaconda') + press('Снаружи'), '#ship section:has(canvas)', '#ship section:has(canvas)'],
   ['engineer', 'Корабль', pick('сейчас') + press('Бортинженер'), '#ship section:has([data-ask])', '#ship [data-checks] section'],
-  ['looks', 'Настройки', '', '.looks', '.looks'],
-  ['settings', 'Настройки', '', '#settings section:nth-of-type(1)', '#settings section:nth-of-type(3)'],
-  ['key', 'Настройки', '', '#gstate', '#gmodel'],
+  ['diary', 'Дневник', click('#diary [data-part="records"]'), '#dr', '#dr', DOCS],
+  ['state', 'Настройки', "openSettings('status')", '#setlist', '#setlist', DOCS],
+  ['plates', 'Настройки', "openSettings('screen')", '#settings [data-part="screen"] .card', '#settings [data-part="screen"] .card:nth-of-type(2)', DOCS],
+  ['looks', 'Настройки', "openSettings('pilot')", '.looks', '.looks'],
+  ['settings', 'Настройки', "openSettings('voice')", '#settings [data-part="voice"] .card', '#settings [data-part="voice"] .card:nth-of-type(4)'],
+  ['key', 'Настройки', "openSettings('pilot', 'gkey')", '#gstate', '#gmodel'],
   // обзор самой справки нужен только для README и лежит рядом с остальными его снимками
-  ['help', 'Помощь', '', '#help > *', '#help > *:nth-child(2)', DOCS]
+  ['help', 'Помощь', "openHelp('home')", '#help [data-page="home"] .card', '#help [data-page="home"] .card', DOCS]
 ];
 
 (async () => {
@@ -89,7 +107,7 @@ const SHOTS = [
       }
       // блоки, спрятанные для прошлого снимка, возвращаются на место
       await run(`document.querySelectorAll('[data-shot-hide]').forEach(e => e.removeAttribute('data-shot-hide'))`);
-      if (before) { await run(before); await sleep(1500); }
+      if (before) { await run(before); await sleep(name === 'atlas' ? 7000 : 1500); }
       // шапка и меню всегда остаются в кадре: всё между меню и нужным блоком прячется
       const measure = `(() => {
         const a = document.querySelector('${from}'), b = document.querySelector('${to}');

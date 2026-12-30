@@ -24,23 +24,57 @@ foreach ($letter in 'С', 'В', 'Ю', 'З') {
   <Canvas Name="Root" Width="360" Height="450">
     <Canvas.LayoutTransform><ScaleTransform x:Name="Zoom"/></Canvas.LayoutTransform>
     <Canvas.Effect><DropShadowEffect BlurRadius="4" ShadowDepth="0" Color="#000000" Opacity="0.95"/></Canvas.Effect>
-    <Ellipse Canvas.Left="30" Canvas.Top="30" Width="300" Height="300">
-      <Ellipse.Fill><RadialGradientBrush>
-        <GradientStop Color="#00000000" Offset="0.55"/><GradientStop Color="#70000000" Offset="0.82"/><GradientStop Color="#00000000" Offset="1"/>
-      </RadialGradientBrush></Ellipse.Fill>
-    </Ellipse>
-    <Ellipse Canvas.Left="52" Canvas.Top="52" Width="256" Height="256" Stroke="#66FF9A2E" StrokeThickness="1"/>
-    <Canvas Name="Rose">$($rose.ToString())</Canvas>
-    <Path Name="Arc" StrokeThickness="4" Stroke="#CCFF9A2E" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-    <Ellipse Name="Pulse" Canvas.Left="62" Canvas.Top="62" Width="236" Height="236" Stroke="#FF5FD38D" StrokeThickness="3" Visibility="Collapsed"/>
-    <Polygon Points="180,50 173,36 187,36" Fill="#FFFFFFFF"/>
-    <Path Name="Back" Visibility="Collapsed" Data="M162 250 V232 A18 18 0 0 1 198 232 V246 M188 238 L198 250 L208 238" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-<Canvas Name="Needle">
-      <Path Name="Mark" Data="M180,24 L196,52 L180,44 L164,52 Z" Fill="#FFFF9A2E" Stroke="#FF1A1005" StrokeThickness="1.5"/>
-      
-    </Canvas>
-    <TextBlock Name="Title" Canvas.Left="0" Canvas.Top="0" Width="360" TextAlignment="Center" Foreground="#FFDBE6F0" FontFamily="Segoe UI" FontSize="13" TextTrimming="CharacterEllipsis"/>
-    <Border Canvas.Left="40" Canvas.Top="340" Width="280" Background="#A6070B10" CornerRadius="10" Padding="8,4,8,8">
+    <!-- кольцо наклонено к горизонту: плоскость в 3D, надписи остаются прямыми -->
+    <Viewport3D Width="360" Height="360" IsHitTestVisible="True">
+      <Viewport3D.Camera><PerspectiveCamera Position="0,0,900" LookDirection="0,0,-1" FieldOfView="22.62"/></Viewport3D.Camera>
+      <ModelVisual3D><ModelVisual3D.Content><AmbientLight Color="White"/></ModelVisual3D.Content></ModelVisual3D>
+      <Viewport2DVisual3D>
+        <Viewport2DVisual3D.Transform>
+          <RotateTransform3D><RotateTransform3D.Rotation><AxisAngleRotation3D Axis="1,0,0" Angle="-55"/></RotateTransform3D.Rotation></RotateTransform3D>
+        </Viewport2DVisual3D.Transform>
+        <Viewport2DVisual3D.Geometry>
+          <MeshGeometry3D Positions="-180,180,0 -180,-180,0 180,-180,0 180,180,0" TextureCoordinates="0,0 0,1 1,1 1,0" TriangleIndices="0 1 2 0 2 3"/>
+        </Viewport2DVisual3D.Geometry>
+        <Viewport2DVisual3D.Material><DiffuseMaterial Viewport2DVisual3D.IsVisualHostMaterial="True" Brush="White"/></Viewport2DVisual3D.Material>
+        <Viewport2DVisual3D.Visual>
+          <Canvas Width="360" Height="360">
+              <!-- держит размер плоскости постоянным -->
+              <Rectangle Width="360" Height="360" Fill="Transparent"/>
+              <Ellipse Canvas.Left="30" Canvas.Top="30" Width="300" Height="300">
+              <Ellipse.Fill><RadialGradientBrush>
+              <GradientStop Color="#00000000" Offset="0.55"/><GradientStop Color="#70000000" Offset="0.82"/><GradientStop Color="#00000000" Offset="1"/>
+              </RadialGradientBrush></Ellipse.Fill>
+              </Ellipse>
+              <Ellipse Canvas.Left="52" Canvas.Top="52" Width="256" Height="256" Stroke="#66FF9A2E" StrokeThickness="1"/>
+              <Canvas Name="Rose">$($rose.ToString())</Canvas>
+              <Path Name="Arc" StrokeThickness="4" Stroke="#CCFF9A2E" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+              <Ellipse Name="Pulse" Canvas.Left="62" Canvas.Top="62" Width="236" Height="236" Stroke="#FF5FD38D" StrokeThickness="3" Visibility="Collapsed"/>
+              <Polygon Points="180,50 173,36 187,36" Fill="#FFFFFFFF"/>
+              <Path Name="Back" Visibility="Collapsed" Data="M162 250 V232 A18 18 0 0 1 198 232 V246 M188 238 L198 250 L208 238" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+              <!-- значок растения: на кольце в сторону отметки, сам росток всегда стоит прямо -->
+              <Canvas Name="Plant" Visibility="Collapsed">
+              <Canvas Name="Sprout">
+              <Ellipse Name="Badge" Canvas.Left="161" Canvas.Top="33" Width="38" Height="38" Fill="#F0071410" Stroke="#FF5FD38D" StrokeThickness="2.5"/>
+              <Canvas Name="Leaf">
+              <Path Data="M180,64 L180,51" Stroke="#FF5FD38D" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+              <Path Data="M180,55 C172,56 168,51 168,44 C175,43 180,47 180,55 Z M180,51 C180,43 185,39 193,40 C193,48 188,52 180,51 Z" Fill="#FF5FD38D"/>
+              </Canvas>
+              <!-- геология: вулкан с дымом -->
+              <Canvas Name="Volcano" Visibility="Collapsed">
+              <Path Data="M167,62 L176,48 L184,48 L193,62 Z" Fill="#FFFFB45C"/>
+              <Path Data="M178,45 Q174,42 177,38 M183,45 Q187,42 184,38" Stroke="#FFFFB45C" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+              </Canvas>
+              </Canvas>
+              </Canvas>
+              <Canvas Name="Needle">
+              <Path Name="Mark" Data="M180,24 L196,52 L180,44 L164,52 Z" Fill="#FFFF9A2E" Stroke="#FF1A1005" StrokeThickness="1.5"/>
+              </Canvas>
+          </Canvas>
+        </Viewport2DVisual3D.Visual>
+      </Viewport2DVisual3D>
+    </Viewport3D>
+    <TextBlock Name="Title" Canvas.Left="0" Canvas.Top="74" Width="360" TextAlignment="Center" Foreground="#FFDBE6F0" FontFamily="Segoe UI" FontSize="13" TextTrimming="CharacterEllipsis"/>
+    <Border Canvas.Left="40" Canvas.Top="292" Width="280" Background="#A6070B10" CornerRadius="10" Padding="8,4,8,8">
       <StackPanel>
         <TextBlock Name="Dist" TextAlignment="Center" Foreground="#FFFFFFFF" FontFamily="Bahnschrift, Segoe UI" FontSize="32"/>
         <TextBlock Name="Hint" TextAlignment="Center" TextWrapping="Wrap" Foreground="#FFFF9A2E" FontFamily="Segoe UI" FontWeight="SemiBold" FontSize="15"/>
@@ -52,11 +86,17 @@ foreach ($letter in 'С', 'В', 'Ю', 'З') {
 "@
 $compass = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $compassXaml))
 $cp = @{}
-foreach ($name in 'Root', 'Zoom', 'Rose', 'Arc', 'Pulse', 'Needle', 'Mark', 'Back', 'Title', 'Dist', 'Hint', 'More') { $cp[$name] = $compass.FindName($name) }
+foreach ($name in 'Root', 'Zoom', 'Rose', 'Arc', 'Pulse', 'Needle', 'Mark', 'Plant', 'Sprout', 'Badge', 'Leaf', 'Volcano', 'Back', 'Title', 'Dist', 'Hint', 'More') { $cp[$name] = $compass.FindName($name) }
 $roseTurn = New-Object Windows.Media.RotateTransform 0, 180, 180
 $needleTurn = New-Object Windows.Media.RotateTransform 0, 180, 180
 $cp.Rose.RenderTransform = $roseTurn
 $cp.Needle.RenderTransform = $needleTurn
+$plantTurn = New-Object Windows.Media.RotateTransform 0, 180, 180
+$sproutTurn = New-Object Windows.Media.RotateTransform 0, 180, 52
+$cp.Plant.RenderTransform = $plantTurn
+$cp.Sprout.RenderTransform = $sproutTurn
+$script:plantAngle = 0.0
+$script:sproutAngle = 0.0
 $script:roseAngle = 0.0
 $script:needleAngle = 0.0
 $script:backSide = 0
@@ -79,7 +119,7 @@ function Set-Back($turn, $brush) {
 $script:pulsing = $false
 $script:compassScale = 1.0
 $paint = New-Object Windows.Media.BrushConverter
-$orange = $paint.ConvertFromString('#FFFF9A2E'); $green = $paint.ConvertFromString('#FF5FD38D'); $red = $paint.ConvertFromString('#FFFF6B5E')
+$orange = $paint.ConvertFromString('#FFFF9A2E'); $green = $paint.ConvertFromString('#FF5FD38D'); $red = $paint.ConvertFromString('#FFFF6B5E'); $amber = $paint.ConvertFromString('#FFFFB45C')
 
 function Set-CompassClickThrough([bool]$on) {
   $h = (New-Object Windows.Interop.WindowInteropHelper $compass).Handle
@@ -159,8 +199,33 @@ function Show-Compass($c) {
   if ($cp.Zoom.ScaleX -ne $script:compassScale) { $cp.Zoom.ScaleX = $script:compassScale; $cp.Zoom.ScaleY = $script:compassScale; Set-CompassPlace }
   $compass.Opacity = $c.opacity / 100
   $guide = $c.active -and $c.has -and -not $c.otherBody
+  $plant = $c.plant
+  if ($plant -and $plant.turn -ne $null) {
+    $cp.Plant.Visibility = 'Visible'
+    $geo = $plant.kind -eq 'geo'
+    $cp.Leaf.Visibility = if ($geo) { 'Collapsed' } else { 'Visible' }
+    $cp.Volcano.Visibility = if ($geo) { 'Visible' } else { 'Collapsed' }
+    $cp.Badge.Stroke = if ($geo) { $amber } else { $green }
+    $script:plantAngle = Move-Angle $plantTurn $script:plantAngle ([double]$plant.turn)
+    $script:sproutAngle = Move-Angle $sproutTurn $script:sproutAngle (-[double]$plant.turn)
+  } else { $cp.Plant.Visibility = 'Collapsed' }
+  # без цели по координатам компас целиком показывает растение
+  if ($plant -and -not $guide) {
+    if ($c.heading -ne $null) { $script:roseAngle = Move-Angle $roseTurn $script:roseAngle (-[double]$c.heading) }
+    $aim = $plant.turn -ne $null -and [Math]::Abs($plant.turn) -le 3
+    $color = if ($plant.arrived -or $aim) { $green } else { $orange }
+    $cp.Needle.Visibility = 'Collapsed'
+    Set-Pulse ([bool]$plant.arrived)
+    Set-Arc $plant.turn $color
+    $null = Set-Back $plant.turn $color
+    $cp.Title.Text = $plant.title
+    $cp.Dist.Text = $plant.big
+    $cp.Hint.Text = $plant.hint; $cp.Hint.Foreground = $color
+    $cp.More.Text = $plant.more
+    return
+  }
   if ($c.active) {
-    $cp.Title.Text = (@($c.target.name, ([string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0:0.0000}, {1:0.0000}', [double]$c.target.lat, [double]$c.target.lon))) | Where-Object { $_ }) -join '  ·  '
+    $cp.Title.Text = if ($c.searching) { $c.target.name } else { (@($c.target.name, ([string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0:0.0000}, {1:0.0000}', [double]$c.target.lat, [double]$c.target.lon))) | Where-Object { $_ }) -join '  ·  ' }
   } else { $cp.Title.Text = 'Компас: перетащите меня' }
   if ($guide -and $c.heading -ne $null) { $script:roseAngle = Move-Angle $roseTurn $script:roseAngle (-[double]$c.heading) }
   $aligned = $guide -and $c.turn -ne $null -and [Math]::Abs($c.turn) -le 3
@@ -193,7 +258,65 @@ function Show-Compass($c) {
   if ($c.eta -ne $null) { $more += "≈ $(Format-Time $c.eta)" }
   if ($c.descent -ne $null) { $more += "угол вниз $($c.descent)°" }
   if ($c.arrived) { $more += "точность около $(Format-Distance $c.arrive)" }
-  $cp.More.Text = $more -join '  ·  '
+  $cp.More.Text = if ($c.note) { $c.note } else { $more -join '  ·  ' }
+  if ($plant) { $cp.More.Text += "`n" + $plant.line }
+}
+
+# ---------- звук подлёта: чем ближе цель, тем чаще сигналы ----------
+# сигнал собирается в памяти: ноты по очереди, с мягким началом и концом
+function New-Tone([double[]]$notes, [int]$ms, [double]$volume) {
+  $rate = 22050
+  $count = [int]($rate * $ms / 1000)
+  $stream = New-Object IO.MemoryStream
+  $w = New-Object IO.BinaryWriter $stream
+  $size = $count * $notes.Count * 2
+  $w.Write([Text.Encoding]::ASCII.GetBytes('RIFF')); $w.Write([int](36 + $size)); $w.Write([Text.Encoding]::ASCII.GetBytes('WAVEfmt '))
+  $w.Write([int]16); $w.Write([int16]1); $w.Write([int16]1); $w.Write([int]$rate); $w.Write([int]($rate * 2)); $w.Write([int16]2); $w.Write([int16]16)
+  $w.Write([Text.Encoding]::ASCII.GetBytes('data')); $w.Write([int]$size)
+  foreach ($f in $notes) {
+    for ($i = 0; $i -lt $count; $i++) {
+      $edge = [Math]::Min(1.0, [Math]::Min($i / ($rate * 0.008), ($count - $i) / ($rate * 0.04)))
+      $w.Write([int16](11000 * $volume * $edge * [Math]::Sin(2 * [Math]::PI * $f * $i / $rate)))
+    }
+  }
+  $w.Flush(); $stream.Position = 0
+  $player = New-Object Media.SoundPlayer $stream
+  $player.Load()
+  return $player
+}
+$script:tones = $null
+$script:toneVolume = -1
+$script:toneKey = ''
+$script:toneDist = $null
+$script:toneClosing = $false
+$script:toneMoved = [DateTime]::MinValue
+$script:toneNext = [DateTime]::MinValue
+$script:toneArrived = $false
+# возвращает, что прозвучало: '', 'ping' или 'arrive'
+function Step-CompassSound($c, [DateTime]$now) {
+  if (-not $c.sound -or -not $c.active -or -not $c.has -or $c.otherBody -or $c.hidden -or $c.volume -le 0) { $script:toneDist = $null; $script:toneClosing = $false; return '' }
+  $key = "$($c.target.lat) $($c.target.lon)"
+  if ($key -ne $script:toneKey) { $script:toneKey = $key; $script:toneArrived = $false; $script:toneDist = $null; $script:toneClosing = $false }
+  if ($script:toneVolume -ne $c.volume) {
+    $v = $c.volume / 100
+    $script:tones = @{ far = New-Tone 740 70 $v; mid = New-Tone 932 70 $v; near = New-Tone 1175 70 $v; arrive = New-Tone 784, 988, 1319 110 $v }
+    $script:toneVolume = $c.volume
+  }
+  if ($c.arrived) {
+    if ($script:toneArrived) { return '' }
+    $script:toneArrived = $true
+    $script:tones.arrive.Play()
+    return 'arrive'
+  }
+  if ($c.distance -gt $c.arrive * 3) { $script:toneArrived = $false }
+  if ($script:toneDist -ne $null -and $c.distance -ne $script:toneDist) { $script:toneClosing = $c.distance -lt $script:toneDist; $script:toneMoved = $now }
+  $script:toneDist = $c.distance
+  # стоим или удаляемся — тишина; пока говорит штурман, сигналы не мешают
+  if (-not $script:toneClosing -or $c.distance -gt $c.zone -or ($now - $script:toneMoved).TotalSeconds -gt 6 -or $now -lt $script:toneNext -or (Test-Talking)) { return '' }
+  $part = [Math]::Max(0.0, [Math]::Min(1.0, ($c.distance - $c.arrive) / [Math]::Max(1, $c.zone - $c.arrive)))
+  $script:toneNext = $now.AddSeconds(0.6 + 3.4 * $part)
+  $(if ($part -gt 0.6) { $script:tones.far } elseif ($part -gt 0.25) { $script:tones.mid } else { $script:tones.near }).Play()
+  return 'ping'
 }
 
 $compassWeb = New-Object Net.WebClient
@@ -204,8 +327,9 @@ $compassTimer.Add_Tick({
   try {
     $c = $compassWeb.DownloadString("http://127.0.0.1:$Port/compass") | ConvertFrom-Json
     $stopItem.Enabled = [bool]$c.active
+    if (-not $script:moving) { try { $null = Step-CompassSound $c ([DateTime]::Now) } catch {} }
     # в картах и меню игры компас не мешает
-    if (($c.active -and -not $c.hidden) -or $script:moving) {
+    if (($c.show -and -not $c.hidden) -or $script:moving) {
       Show-Compass $c
       if (-not $compass.IsVisible) {
         $compass.Show(); Set-CompassPlace
@@ -213,7 +337,7 @@ $compassTimer.Add_Tick({
         [void][Explorer.Win]::SetWindowPos($h, [IntPtr](-1), 0, 0, 0, 0, 0x13)
       }
     } elseif ($compass.IsVisible) { Set-Pulse $false; $compass.Hide() }
-    $wait = if ($c.active -or $script:moving) { 250 } else { 1000 }
+    $wait = if ($c.show -or $script:moving) { 250 } else { 1000 }
     if ($compassTimer.Interval.TotalMilliseconds -ne $wait) { $compassTimer.Interval = [TimeSpan]::FromMilliseconds($wait) }
   } catch { if ($compass.IsVisible) { $compass.Hide() } }
 })

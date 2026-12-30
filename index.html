@@ -104,6 +104,9 @@
   <div id="warnings"></div>
   <div id="status"></div>
   <section class="card verdict" id="verdict"></section>
+  <div id="stack">
+  <section class="card" id="steps" hidden></section>
+  <section class="card" id="way" hidden></section>
   <section class="card" id="radar" hidden></section>
   <section class="card" id="ruler" hidden></section>
   <section class="card" id="chart" hidden></section>
@@ -111,10 +114,12 @@
   <section class="card" id="seek" hidden></section>
   <section class="card" id="materials" hidden></section>
   <section class="card" id="signals" hidden></section>
+  <section class="card" id="refuel"><h2>Заправка</h2><button id="find">Найти ближайшую заправочную звезду</button><div id="route"></div></section>
+  <section class="card" id="bodyList"><h2 id="bodiesTitle">Тела системы</h2><div id="bodyTools"></div><div id="bodies"></div></section>
+  <section class="card" id="flightlog" hidden></section>
+  </div>
+  <section class="card" id="unsold"></section>
   <dialog id="viewer"></dialog>
-  <section class="card"><h2>Заправка</h2><button id="find">Найти ближайшую заправочную звезду</button><div id="route"></div></section>
-  <section class="card"><h2>Непроданные данные</h2><div id="unsold"></div></section>
-  <section class="card"><h2 id="bodiesTitle">Тела системы</h2><div id="bodies"></div></section>
   </div>
   <div id="codex" hidden></div>
   <p class="dim" style="text-align:center;font-size:13px"><a href="/about" target="_blank" style="color:inherit">О программе, источниках и лицензиях</a> · <a href="/support">Поддержать автора</a> · © 2026 Malina Dmitry</p>
@@ -135,7 +140,7 @@ let shown = '';
 function bodyHtml(b, target, seeking) {
   const cls = 'body' + (target ? ' target' : '') + (b.here ? ' here' : '');
   // планета под вами уже разобрана в карточке «Что искать»
-  if (b.here && seeking) return '<div class="' + cls + '"><div class="row"><span><b>' + esc(b.name) + '</b> ' + esc(kind(b)) + '<span class="tag">вы здесь</span></span><span class="dim">подробности выше</span></div></div>';
+  if (b.here && seeking) return '<div class="' + cls + '"><div class="row"><span><b>' + esc(b.name) + '</b> ' + esc(kind(b)) + '<span class="tag">вы здесь</span></span><span class="dim">подробности в карточке «Что искать на планете»</span></div></div>';
   const tags = [b.terraformable && 'терраформируемая', b.landable && 'посадка', b.gravity > 1 && b.landable && b.gravity.toFixed(1) + ' g',
     b.first && 'ещё не открыта', b.mapped && 'картографирована'].filter(Boolean).map(t => '<span class="tag">' + esc(t) + '</span>').join('');
   let html = '<div class="' + cls + '"><div class="row"><span><b>' + esc(b.name) + '</b> ' + esc(kind(b)) + tags +
@@ -240,12 +245,18 @@ const ring = (part, color) => '<svg viewBox="0 0 36 36"><circle cx="18" cy="18" 
   '" stroke-dasharray="' + (94.25 * Math.max(0, Math.min(1, part))).toFixed(1) + ' 95" transform="rotate(-90 18 18)"/></svg>';
 const tile = (art, value, label) => '<div class="card">' + art + '<span><b>' + value + '</b><small>' + label + '</small></span></div>';
 const level = percent => percent < 30 ? 'var(--bad)' : percent < 70 ? 'var(--accent)' : 'var(--bio)';
+// в ТРП показывается его собственный бак; где ёмкость неизвестна, вместо шкалы стоит капля
+const srvTile = v => {
+  const color = v.low ? 'var(--bad)' : 'var(--bio)';
+  return tile(v.percent != null ? ring(v.percent / 100, color) : '<svg viewBox="0 0 36 36" stroke="' + color + '"><path d="M18 4c6 8 10 12 10 18a10 10 0 0 1-20 0c0-6 4-10 10-18z"/></svg>',
+    v.percent != null ? v.percent + '%' : v.tons.toLocaleString('ru-RU') + ' т', 'топливо ТРП');
+};
 function statusHtml(d) {
   if (!d.system) return '';
   const total = d.unsold.carto + d.unsold.organic;
   return tile(ring(d.count ? d.known / d.count : 0, d.all ? 'var(--bio)' : 'var(--accent)'), d.count ? d.known + ' из ' + d.count : 'нет гудка', 'просканировано') +
-    tile(ring(d.hull / 100, level(d.hull)), d.hull + '%', 'корпус') +
-    (d.fuel == null ? '' : tile(ring(d.fuel / 100, level(d.fuel)), d.fuel + '%', 'топливо')) +
+    tile(ring(d.hull / 100, level(d.hull)), d.hull + '%', d.away ? 'корпус корабля' : 'корпус') +
+    (d.srv ? srvTile(d.srv) : d.fuel == null ? '' : tile(ring(d.fuel / 100, level(d.fuel)), d.fuel + '%', d.away ? 'топливо корабля' : 'топливо')) +
     tile('<svg viewBox="0 0 36 36" stroke="var(--accent)"><path d="M18 4l12 14-12 14L6 18 18 4zM6 18h24"/></svg>', cr(total), 'не продано');
 }
 
@@ -393,17 +404,21 @@ function render(d) {
     '<div class="arrows">' + r.points.map((p, i) => '<div class="arrow"><i style="transform:rotate(' + p.a + 'deg)">↑</i>' + p.d + ' м<div class="dim">точка ' + (i + 1) + '</div></div>').join('') + '</div>' +
     (r.points.length ? '<div class="dim">Стрелки показывают на прошлые замеры — идите в другую сторону.</div>' : ''));
   const u = d.unsold;
-  $('unsold').innerHTML = '<div class="row"><span>Картография, тел: ' + u.cartoBodies + '</span><span>' + cr(u.carto) + '</span></div>' +
-    '<div class="row"><span>Биология, образцов: ' + u.samples + '</span><span>' + cr(u.organic) + '</span></div>' +
-    u.list.map(o => '<div class="row dim"><span>' + esc(o.title) + ' · ' + esc(o.system) + '</span><span>' + cr(o.value) + '</span></div>').join('') +
-    (u.carto + u.organic ? '<div class="dim">При гибели всё это пропадёт.</div>' : '');
+  put('unsold', '<div class="strip"><span><b>Не продано</b> ' + (u.carto + u.organic ? '≈ ' + cr(u.carto + u.organic) + ' кр <span class="dim">картография ' + cr(u.carto) + ', биология ' + cr(u.organic) + '</span>' : '<span class="dim">ничего, всё сдано</span>') +
+    '</span><button data-sc="unsold">Подробно и где сдать</button></div>');
   const base = d.bodies.filter(b => b.base).length;
   $('bodiesTitle').textContent = 'Тела системы' + (d.bodies.length ? ' (' + d.bodies.length + (base ? ', по базе: ' + base : '') + ')' : '');
-  const order = [...d.targets.map(id => d.bodies.find(b => b.id === id)), ...d.bodies.filter(b => !d.targets.includes(b.id))].filter(Boolean);
-  const html = order.map(b => bodyHtml(b, d.targets.includes(b.id), !!d.seek)).join('') || '<div class="dim">Пока ничего не просканировано.</div>';
+  let order = [...d.targets.map(id => d.bodies.find(b => b.id === id)), ...d.bodies.filter(b => !d.targets.includes(b.id))].filter(Boolean);
+  const all = order.length;
+  if (window.pickBodies) order = window.pickBodies(order, d);
+  const html = order.map(b => bodyHtml(b, d.targets.includes(b.id), !!d.seek)).join('') || '<div class="dim">' + (all ? 'Под выбранные отметки не подходит ни одно тело.' : 'Пока ничего не просканировано.') + '</div>';
   if ($('bodies').dataset.html !== html) { $('bodies').innerHTML = html; $('bodies').dataset.html = html; }
   window.prefs = d.settings;
+  latest = d;
+  if (window.afterRender) window.afterRender(d);
 }
+let latest = null;
+window.redraw = () => { if (latest) render(latest); };
 
 async function tick() {
   try { render(await (await fetch('/data')).json()); }
@@ -422,11 +437,16 @@ for (const id of ['bodies', 'seek', 'materials']) $(id).addEventListener('toggle
 tick();
 </script>
 <script src="/codex-icons.js"></script>
+<script src="/codex-hunt-ui.js"></script>
 <script src="/codex-ui.js"></script>
 <script src="/galaxy-ui.js"></script>
+<script src="/mapx-ui.js"></script>
 <script src="/planet-ui.js"></script>
+<script src="/atlas-map.js"></script>
+<script src="/atlas-ui.js"></script>
 <script src="/avatar.js"></script>
 <script src="/settings-ui.js"></script>
+<script src="/scan-rank.js"></script>
 <script src="/scanner-ui.js"></script>
 <script src="/ship-data.js"></script>
 <script src="/ship-models.js"></script>
@@ -434,9 +454,12 @@ tick();
 <script src="/ship-names.js"></script>
 <script src="/engineer-plan-ui.js"></script>
 <script src="/engineer-ui.js"></script>
+<script src="/ship-ready-ui.js"></script>
+<script src="/ship-build-ui.js"></script>
 <script src="/ship-ui.js"></script>
+<script src="/help-text.js"></script>
 <script src="/help-ui.js"></script>
-<script src="/diary-ui.js"></script><script src="/portrait-ui.js"></script><script src="/commander-ui.js"></script><script src="/research-ui.js"></script>
-<script src="/menu-ui.js"></script><script src="/hyphen.js"></script>
+<script src="/diary-view.js"></script><script src="/diary-ui.js"></script><script src="/portrait-ui.js"></script><script src="/commander-ui.js"></script><script src="/research-ui.js"></script>
+<script src="/scout-ui.js"></script><script src="/menu-ui.js"></script><script src="/hyphen.js"></script>
 </body>
 </html>

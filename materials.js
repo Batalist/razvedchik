@@ -109,4 +109,7 @@ function trade(materials, need) {
   }
 }
 
-module.exports = { handle, shopping };
+// сколько материала в запасе; null, если полного списка в журналах ещё не было
+const count = name => known ? stock.get(name) || 0 : null;
+
+module.exports = { handle, shopping, count };

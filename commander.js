@@ -13,6 +13,28 @@ let squadron = null, power = null;
 // награды копятся по всем журналам: повышения, общественные цели, записи кодекса
 function fresh() { return { promotions: [], goals: new Map(), codex: new Set(), regions: new Set(), vouchers: 0 }; }
 
+// где поставлены личные рекорды: сумма сделки или выплаты → система, и все посещённые системы
+let systems = new Map(), sums = { trade: new Map(), payout: new Map(), bounty: new Map() };
+function forget() { systems = new Map(); sums = { trade: new Map(), payout: new Map(), bounty: new Map() }; }
+// обычные стартовые системы: игра считает «дальше всего» от той, где начат командир
+const STARTS = [[-43.1875, -5.28125, 56.15625], [-42.4375, -3.15625, 59.65625], [55.71875, 17.59375, 27.15625]];
+
+function remember(e) {
+  if (e.StarPos) systems.set(e.StarSystem, e.StarPos);
+  const kind = { MarketSell: ['trade', e.TotalSale], MarketBuy: ['trade', e.TotalCost], SellExplorationData: ['payout', e.TotalEarnings],
+    MultiSellExplorationData: ['payout', e.TotalEarnings], Bounty: ['bounty', e.TotalReward] }[e.event];
+  if (kind && kind[1] && place.system) sums[kind[0]].set(kind[1], place.system);
+}
+
+// система называется только при точном совпадении с цифрой игры
+function recordPlaces() {
+  const st = last.Statistics || {}, far = (st.Exploration || {}).Greatest_Distance_From_Start, out = {
+    trade: sums.trade.get((st.Trading || {}).Highest_Single_Transaction), payout: sums.payout.get((st.Exploration || {}).Highest_Payout),
+    bounty: sums.bounty.get((st.Combat || {}).Highest_Single_Reward) };
+  if (far) for (const [name, p] of systems) if (STARTS.some(s => Math.abs(Math.hypot(p[0] - s[0], p[1] - s[1], p[2] - s[2]) - far) < 0.01)) { out.distance = name; break; }
+  return out;
+}
+
 function membership(e) {
   switch (e.event) {
     // при входе игра заново пишет эскадрилью и державу, если они есть
@@ -46,7 +68,7 @@ function award(e) {
 function handle(e) {
   if (e.event === 'Commander' || e.event === 'LoadGame') {
     // в журналах другого командира данные прежнего не смешиваются
-    if (e.FID && e.FID !== fid) { fid = e.FID; last = {}; place = {}; honours = fresh(); squadron = null; power = null; }
+    if (e.FID && e.FID !== fid) { fid = e.FID; last = {}; place = {}; honours = fresh(); squadron = null; power = null; forget(); }
     name = e.Name || e.Commander || name;
   }
   if (e.event === 'EngineerProgress' && !e.Engineers) {
@@ -60,6 +82,7 @@ function handle(e) {
   if (KEEP.includes(e.event)) last[e.event] = e;
   award(e);
   membership(e);
+  remember(e);
   switch (e.event) {
     case 'Promotion':
       for (const k of Object.keys(e)) if (k !== 'timestamp' && k !== 'event') {
@@ -107,6 +130,7 @@ function view(first) {
       goals: [...honours.goals.values()],
       codex: { entries: honours.codex.size, regions: honours.regions.size, vouchers: honours.vouchers }
     },
+    records: recordPlaces(),
     first
   };
 }

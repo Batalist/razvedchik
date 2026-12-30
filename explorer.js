@@ -9,9 +9,13 @@ const state = require('./state.js');
 const fuel = require('./fuel.js');
 const codex = require('./codex.js');
 const extra = require('./codex-extra.js');
+const hunt = require('./codex-hunt.js');
 const ship = require('./ship.js');
 const { SHIP_DATA } = require('./ship-data.js');
 const engineer = require('./engineer.js');
+const readiness = require('./readiness.js');
+const calc = require('./ship-calc.js');
+const builds = require('./builds.js');
 const materials = require('./materials.js');
 const diary = require('./diary.js');
 const commander = require('./commander.js');
@@ -24,6 +28,9 @@ const planets = require('./planets.js');
 const galaxy = require('./galaxy.js');
 const target = require('./target.js');
 const compass = require('./compass.js');
+const atlas = require('./atlas.js');
+const mapx = require('./mapx.js');
+const scout = require('./scout.js');
 
 const PORT = Number(process.env.PORT) || 8766;
 const DIR = process.env.ED_JOURNALS || path.join(os.homedir(), 'Saved Games', 'Frontier Developments', 'Elite Dangerous');
@@ -58,7 +65,7 @@ function read(file, live) {
   offsets.set(file, from + end + 1);
   for (const line of buf.toString('utf8', 0, end).split('\n')) {
     let e; try { e = JSON.parse(line); } catch { continue; }
-    try { state.handle(e, live); target.arrival(e, live); ship.handle(e); codex.handle(e); galaxy.handle(e); materials.handle(e); diary.handle(e); commander.handle(e); research.handle(e, live); plan.handle(e, live); target.handle(e, live); compass.handle(e); news.handle(e, live); greet.handle(e); jokes.handle(e, live); } catch (err) { console.error(e.event, err.message); }
+    try { state.handle(e, live); target.arrival(e, live); ship.handle(e); codex.handle(e); galaxy.handle(e); mapx.handle(e); scout.handle(e); materials.handle(e); readiness.handle(e, live, state.say); builds.handle(e); diary.handle(e, live); commander.handle(e); research.handle(e, live); plan.handle(e, live); target.handle(e, live); compass.handle(e, live); atlas.handle(e, live); news.handle(e, live); greet.handle(e); jokes.handle(e, live); } catch (err) { console.error(e.event, err.message); }
   }
 }
 
@@ -68,12 +75,15 @@ function status() {
     const data = JSON.parse(fs.readFileSync(file, 'utf8'));
     const fresh = !!data.Flags || !!data.Flags2 ? Date.now() - fs.statSync(file).mtimeMs < 3600000 : false;
     state.tick(data, fresh);
+    atlas.tick(data, fresh);
     target.status(data, fresh);
+    readiness.tick(data, fresh, state.gravity(), state.say);
   } catch {}                                        // игра как раз переписывает файл
 }
 
 research.onNews(text => state.say(text, true));
 plan.onNews(text => state.say(text, true));
+diary.onSay(text => state.say(text, true, 'Notes'));
 // что ещё выменять по плану: считается по нынешнему запасу, поэтому сделанные обмены сразу уходят из списка
 function materialPlan(found, m) {
   const s = engineer.report(found.ship, found.power, Object.hasOwn(engineer.GOALS, m.goal) ? m.goal : 'all', m.target).shopping;
@@ -88,6 +98,8 @@ plan.onTrades(id => {
     return m ? traderKinds(materialPlan(found, m)) : [];
   } catch { return []; }
 });
+// к предупреждению о гравитации добавляется состояние самого корабля
+state.onLanding(() => { const d = shipNow(null); return d.ship && d.current ? readiness.landing(d.ship, state.here.statusFresh ? state.here.status : null) : []; });
 for (const f of journals()) read(f, false);
 status();
 setInterval(() => {
@@ -95,9 +107,11 @@ setInterval(() => {
     status();
     for (const f of journals().slice(-2)) read(f, true);
     fuel.watch(DIR);
+    readiness.cargo(DIR);
     planets.watch();
     scanner.watch(DIR);
     extra.watch();
+    hunt.watch();
   } catch (err) { console.error(err.message); }
 }, 700);
 
@@ -120,11 +134,11 @@ const server = http.createServer((req, res) => {
     if (url.pathname === '/codex/places') { req.resume(); codex.updatePlaces(); return json(res, {}); }
     let body = '';
     req.on('data', d => { body += d; if (body.length > 2000) req.destroy(); });
-    if (url.pathname === '/codex/goal' || url.pathname === '/codex/near') {
+    if (['/codex/goal', '/codex/near', '/codex/route'].includes(url.pathname)) {
       req.on('end', async () => {
         try {
           const data = JSON.parse(body) || {};
-          json(res, url.pathname === '/codex/goal' ? extra.setGoal(String(data.id), data.on === true) : await extra.near(String(data.id)));
+          json(res, url.pathname === '/codex/route' ? await hunt.route(String(data.mode), extra.goals()) : url.pathname === '/codex/goal' ? extra.setGoal(String(data.id), data.on === true) : await extra.near(String(data.id)));
         } catch (err) { console.error(err.message); send(res, 400, 'text/plain', 'нет'); }
       });
       return;
@@ -145,13 +159,34 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
-  if (req.method === 'POST' && url.pathname === '/compass') {
+  if (req.method === 'POST' && url.pathname === '/mapx/plan') {
     if (!origins.includes(req.headers.origin) || !/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 403, 'text/plain', 'нет');
     let body = '';
     req.on('data', d => { body += d; if (body.length > 2000) req.destroy(); });
     req.on('end', () => {
+      try { json(res, mapx.change(JSON.parse(body) || {})); }
+      catch (err) { console.error('Экспедиция:', err.message); send(res, 400, 'text/plain', 'нет'); }
+    });
+    return;
+  }
+  if (req.method === 'POST' && url.pathname === '/compass') {
+    if (!origins.includes(req.headers.origin) || !/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 403, 'text/plain', 'нет');
+    let body = '';
+    req.on('data', d => { body += d; if (body.length > 20000) req.destroy(); });
+    req.on('end', () => {
       try { json(res, compass.action(DIR, JSON.parse(body) || {})); }
       catch (err) { console.error('Компас:', err.message); send(res, 400, 'text/plain', 'нет'); }
+    });
+    return;
+  }
+  if (req.method === 'POST' && url.pathname === '/atlas') {
+    if (!origins.includes(req.headers.origin) || !/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 403, 'text/plain', 'нет');
+    const chunks = [];
+    let size = 0;
+    req.on('data', d => { size += d.length; if (size > 60000) return req.destroy(); chunks.push(d); });
+    req.on('end', () => {
+      try { json(res, atlas.action(JSON.parse(Buffer.concat(chunks).toString('utf8')) || {})); }
+      catch (err) { console.error('Атлас:', err.message); send(res, 400, 'text/plain', 'нет'); }
     });
     return;
   }
@@ -162,7 +197,7 @@ const server = http.createServer((req, res) => {
     req.on('end', () => {
       let s; try { s = JSON.parse(body) || {}; } catch { return send(res, 400, 'text/plain', 'нет'); }
       const before = persona.voice(), look = config.avatarStyle + ':' + config.persona;
-      settings.save(s);
+      try { settings.save(s); } catch (err) { console.error('Настройки:', err.message); return send(res, 500, 'text/plain', 'не записано'); }
       state.setSettings(config);
       const after = persona.voice();
       if (JSON.stringify(after) !== JSON.stringify(before)) { voice.clear(); voice.retry(); if (after.speaker) voice.start(); }
@@ -171,6 +206,17 @@ const server = http.createServer((req, res) => {
       json(res, config);
     });
     return;
+  }
+  // настройки, что были до сброса или загрузки из файла
+  if (req.method === 'POST' && url.pathname === '/settings/restore') {
+    if (!origins.includes(req.headers.origin)) return send(res, 403, 'text/plain', 'нет');
+    req.resume();
+    try {
+      if (!settings.restore()) return send(res, 409, 'text/plain', 'нет копии');
+      state.setSettings(config);
+      voice.clear(); voice.retry(); if (persona.voice().speaker) voice.start();
+      return json(res, config);
+    } catch (err) { console.error('Настройки:', err.message); return send(res, 500, 'text/plain', 'не записано'); }
   }
   if (req.method === 'POST' && url.pathname === '/settings/import') {
     if (!origins.includes(req.headers.origin) || !/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 403, 'text/plain', 'нет');
@@ -183,6 +229,7 @@ const server = http.createServer((req, res) => {
         if (!file || file.app !== 'razvedchik' || !file.settings) return send(res, 400, 'text/plain', 'нет');
         // счётчик положения плашки и команда сброса из файла не берутся
         const { overlayReset, reset, ...values } = file.settings;
+        settings.keep();
         settings.save(values);
         state.setSettings(config);
         json(res, { values: config, marks: galaxy.importMarks(file.marks) });
@@ -218,7 +265,7 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
-  if (req.method === 'POST' && (url.pathname.startsWith('/ai/') || url.pathname === '/scan/now')) {
+  if (req.method === 'POST' && (url.pathname.startsWith('/ai/') || url.pathname.startsWith('/scan/'))) {
     if (!origins.includes(req.headers.origin)) return send(res, 403, 'text/plain', 'нет');
     const chunks = [];
     let size = 0;
@@ -227,8 +274,19 @@ const server = http.createServer((req, res) => {
       let body = {};
       try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')) || {}; } catch {}
       if (url.pathname === '/scan/now') scanner.watch(DIR, true);
-      if (url.pathname !== '/scan/now') news.touch();
-      if (url.pathname === '/ai/ask') scanner.ask(body.text).catch(err => console.error(err.message));
+      if (url.pathname === '/scan/route') return json(res, scanner.along(DIR));
+      if (url.pathname === '/scan/own') {
+        try { return json(res, scanner.own(body)); }
+        catch (err) { console.error('Сканер:', err.message); return json(res, { error: 'Не удалось сохранить.' }); }
+      }
+      if (url.pathname.startsWith('/ai/')) news.touch();
+      if (url.pathname === '/ai/ask') {
+        // «запиши…» — это заметка в дневник, а не вопрос штурману
+        let said = '';
+        try { said = diary.spokenNote(body.text, state.here); } catch (err) { console.error('Заметка:', err.message); said = 'Не получилось записать заметку.'; }
+        if (said) { scanner.note(said); state.say(said, true); }
+        else scanner.ask(body.text).catch(err => console.error(err.message));
+      }
       if (url.pathname === '/ai/listen') scanner.listen(body.on === true);
       json(res, {});
     });
@@ -254,6 +312,24 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  // сохранённые сборки: записываются только по кнопке
+  if (req.method === 'POST' && url.pathname === '/builds') {
+    if (!origins.includes(req.headers.origin) || !/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 403, 'text/plain', 'нет');
+    const chunks = [];
+    let size = 0;
+    req.on('data', d => { chunks.push(d); size += d.length; if (size > 3000) req.destroy(); });
+    req.on('end', () => {
+      try {
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) || {}, d = shipNow(body.ship), mine = d.catalog ? null : d.ship;
+        if (body.op === 'save') builds.save(body.id ? String(body.id) : null, body.name, mine);
+        else if (body.op === 'rename') builds.rename(String(body.id), body.name);
+        else if (body.op === 'drop') builds.drop(String(body.id));
+        else return send(res, 400, 'text/plain', 'нет');
+        json(res, builds.view(mine, state.here.pos));
+      } catch (err) { json(res, { error: /[а-я]/i.test(err.message) ? err.message : 'Не получилось: проверьте файл builds.json.' }); }
+    });
+    return;
+  }
   // разбор оснащения бортинженером: обращение к GigaChat только по кнопке
   if (req.method === 'POST' && url.pathname === '/engineer') {
     if (!origins.includes(req.headers.origin) || !/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 403, 'text/plain', 'нет');
@@ -275,13 +351,16 @@ const server = http.createServer((req, res) => {
     if (!origins.includes(req.headers.origin) || !/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 403, 'text/plain', 'нет');
     const chunks = [];
     let size = 0;
-    req.on('data', d => { chunks.push(d); size += d.length; if (size > 200000) req.destroy(); });
+    req.on('data', d => { chunks.push(d); size += d.length; if (size > (url.pathname === '/diary/photo' ? 4.2e6 : 200000)) req.destroy(); });
     req.on('end', async () => {
       try {
         const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) || {};
+        const ops = { '/diary/photo': diary.addPhoto, '/diary/mark': diary.mark, '/diary/restore': diary.restore, '/diary/purge': diary.purge, '/diary/unnote': diary.unnote, '/diary/trip': diary.nameTrip, '/diary/style': diary.style };
+        if (Object.hasOwn(ops, url.pathname)) return json(res, await ops[url.pathname](body));
+        if (url.pathname === '/diary/note') return json(res, diary.addNote(body, state.here));
         if (url.pathname === '/diary/save') return json(res, diary.save(body));
         if (url.pathname === '/diary/delete') return json(res, diary.remove(String(body.id)));
-        if (url.pathname === '/diary/extra') return json(res, await diary.extra(String(body.period), body.again === true));
+        if (url.pathname === '/diary/extra') return json(res, await diary.extra(body));
         send(res, 404, 'text/plain', 'нет');
       } catch (err) { console.error('Дневник:', err.message); json(res, { error: 'Не получилось: проверьте файл diary.json.' }); }
     });
@@ -384,11 +463,12 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (req.method !== 'GET') return send(res, 405, 'text/plain', 'нет');
-  const shot = /^\/help\/(start|seek|materials|bodies|codex|map|scanner|route|voice|ship|shipinfo|holds|catalog|engineer|looks|settings|key)\.png$/.exec(url.pathname);
+  const shot = /^\/help\/(start|seek|materials|bodies|codex|map|scanner|route|voice|ship|shipinfo|holds|catalog|ready|builds|swap|storage|engineer|looks|settings|key|planet|research)\.png$/.exec(url.pathname);
   if (shot) {
     res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
     return res.end(fs.readFileSync(path.join(__dirname, 'help', shot[1] + '.png')));
   }
+  if (url.pathname === '/help-text.js') return send(res, 200, 'text/javascript', fs.readFileSync(path.join(__dirname, 'help-text.js')));
   if (url.pathname === '/help-ui.js') return send(res, 200, 'text/javascript', fs.readFileSync(path.join(__dirname, 'help-ui.js')));
   if (url.pathname === '/') return send(res, 200, 'text/html', fs.readFileSync(path.join(__dirname, 'index.html')));
   if (url.pathname === '/codex-icons.js') return send(res, 200, 'text/javascript', fs.readFileSync(path.join(__dirname, 'codex-icons.js')));
@@ -402,11 +482,35 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/scan') return json(res, scanner.view(DIR, Number(url.searchParams.get('v') ?? -1)));
   if (url.pathname === '/gigachat') return json(res, gigachat.info());
   if (url.pathname === '/ai/state') return json(res, scanner.talk());
-  if (url.pathname === '/settings') return json(res, { values: config, voice: voice.status(persona.voice()), dir: DIR, journals: journals().length, codex: codex.stamp().updated, sites: sites.get().updated });
+  if (url.pathname === '/settings') return json(res, { values: config, defaults: settings.defaults, backup: settings.backup()?.saved || '', plate: Date.now() - plateSeen < 6000, game: state.here.statusFresh ? state.here.system || 'есть связь' : '', voice: voice.status(persona.voice()), dir: DIR, journals: journals().length, codex: codex.stamp().updated, sites: sites.get().updated });
   if (url.pathname === '/settings/export') return json(res, { app: 'razvedchik', version: 1, saved: new Date().toISOString(), settings: config, marks: galaxy.allMarks() });
   if (url.pathname === '/settings-ui.js') return send(res, 200, 'text/javascript', fs.readFileSync(path.join(__dirname, 'settings-ui.js')));
-  if (url.pathname === '/compass') return json(res, compass.view(DIR));
+  if (url.pathname === '/compass') return json(res, compass.view(DIR, Date.now(), url.searchParams.has('full')));
+  if (url.pathname === '/atlas') return json(res, atlas.list());
+  if (url.pathname === '/atlas/marks') return json(res, atlas.marks());
+  if (url.pathname === '/atlas/latest') return json(res, atlas.latest());
+  if (url.pathname === '/atlas/photos') return json(res, atlas.shots());
+  if (url.pathname === '/atlas/body') { const v = atlas.view(url.searchParams.get('key') || ''); return v ? json(res, v) : send(res, 404, 'text/plain', 'нет'); }
+  if (url.pathname === '/atlas/external') { const key = url.searchParams.get('key') || ''; return atlas.view(key) ? atlas.external(key).then(x => json(res, x)).catch(err => { console.error(err.message); send(res, 502, 'text/plain', 'нет'); }) : send(res, 404, 'text/plain', 'нет'); }
+  if (url.pathname === '/atlas/photo') {
+    const p = atlas.photo(url.searchParams.get('id') || '');
+    if (!p) return send(res, 404, 'text/plain', 'нет');
+    res.writeHead(200, { 'Content-Type': p.type, 'Cache-Control': 'private, max-age=3600' });
+    return res.end(p.data);
+  }
   if (url.pathname === '/planet-ui.js') return send(res, 200, 'text/javascript', fs.readFileSync(path.join(__dirname, 'planet-ui.js')));
+  if (url.pathname === '/scout') return json(res, scout.view(url.searchParams.get('order')));
+  if (url.pathname === '/scout/route') return json(res, scout.route(DIR, url.searchParams.get('look') === '1'));
+  if (url.pathname.startsWith('/mapx/')) {
+    try {
+      if (url.pathname === '/mapx/todo') return json(res, mapx.todo());
+      if (url.pathname === '/mapx/unsold') return json(res, mapx.unsold());
+      if (url.pathname === '/mapx/plan') return json(res, mapx.expedition());
+      if (url.pathname === '/mapx/regions') return json(res, mapx.regionList());
+      if (url.pathname === '/mapx/region') return json(res, mapx.regionMissing(Number(url.searchParams.get('no'))));
+      if (url.pathname === '/mapx/history') return json(res, mapx.history(url.searchParams.get('id') || ''));
+    } catch (err) { console.error('Карта:', err.message); return send(res, 500, 'text/plain', 'нет'); }
+  }
   if (url.pathname === '/map') return json(res, galaxy.galaxy(DIR, codex.places()));
   if (url.pathname === '/map/version') return json(res, galaxy.stamp(DIR));
   if (url.pathname === '/map/system') {
@@ -430,8 +534,15 @@ const server = http.createServer((req, res) => {
     return json(res, { ...report, plan: mine, workshops: stations.workshops(report.shopping, state.here.pos), from: state.here.system });
   }
   if (url.pathname === '/slef') return json(res, ship.slef(url.searchParams.get('id')) || { error: 'Записи об этом корабле нет.' });
-  if (url.pathname === '/diary') {
-    try { return json(res, diary.view(url.searchParams.get('period'))); }
+  if (url.pathname === '/diary/image') {
+    const image = diary.photo(url.searchParams.get('id'));
+    if (!image) return send(res, 404, 'text/plain', 'нет');
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' });
+    return res.end(image);
+  }
+  if (url.pathname === '/diary' || url.pathname === '/diary/draft') {
+    const g = k => url.searchParams.get(k) || '';
+    try { return json(res, url.pathname === '/diary' ? diary.view(state.here) : diary.preview(g('period'), g('from'), g('to'), atlas.shots())); }
     catch (err) { console.error('Дневник:', err.message); return json(res, { error: 'Файл diary.json повреждён, он не изменён.' }); }
   }
   if (url.pathname === '/research') {
@@ -445,10 +556,28 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' });
     return res.end(image);
   }
-  if (url.pathname === '/ship') return json(res, ship.view(state.here, path.join(DIR, 'ModulesInfo.json'), url.searchParams.get('id')));
-  if (['/ship-data.js', '/ship-models.js', '/ship3d.js', '/ship-names.js', '/engineer-ui.js', '/engineer-plan-ui.js', '/ship-ui.js', '/diary-ui.js', '/portrait-ui.js', '/commander-ui.js', '/research-ui.js', '/menu-ui.js', '/hyphen.js'].includes(url.pathname)) return send(res, 200, 'text/javascript; charset=utf-8', fs.readFileSync(path.join(__dirname, url.pathname.slice(1))));
+  if (url.pathname === '/ready') return json(res, readiness.view(shipNow(url.searchParams.get('id')), state.here, state.planet()));
+  if (url.pathname === '/builds') { const d = shipNow(url.searchParams.get('id')); return json(res, builds.view(d.catalog ? null : d.ship, state.here.pos)); }
+  if (url.pathname === '/builds/slef') { try { return json(res, builds.slef(url.searchParams.get('id')) || { error: 'Такой сборки нет.' }); } catch { return json(res, { error: 'Файл builds.json не читается.' }); } }
+  if (url.pathname === '/storage') { const d = shipNow(url.searchParams.get('id')); return json(res, builds.storage(state.here.pos, d.catalog ? null : d.ship)); }
+  if (url.pathname === '/swap') {
+    const d = shipNow(url.searchParams.get('id'));
+    if (!d.ship || d.catalog || !d.ship.modules.length) return json(res, { ship: null });
+    let set = {};
+    try { set = JSON.parse(url.searchParams.get('set') || '{}'); } catch {}
+    const x = calc.swap(d.ship, (d.power || {}).draw, set, url.searchParams.get('slot')), kept = builds.stored();
+    for (const o of x.options) { const s = kept[o.item.split('*')[0]]; if (s) o.stored = s; }
+    return json(res, { ship: { id: d.ship.id, type: d.ship.type, name: d.ship.name }, ...x });
+  }
+  if (url.pathname === '/ship') {
+    const d = shipNow(url.searchParams.get('id')), e = d.ship && !d.catalog && d.ship.modules.length ? calc.energy(d.ship, (d.power || {}).draw) : null;
+    return json(res, { ...d, wants: e ? Object.fromEntries(e.plan.map(p => [p.slot, p.want])) : {} });
+  }
+  if (['/ship-data.js', '/ship-models.js', '/ship3d.js', '/ship-names.js', '/ship-ready-ui.js', '/ship-build-ui.js', '/engineer-ui.js', '/engineer-plan-ui.js', '/ship-ui.js', '/diary-ui.js', '/diary-view.js', '/portrait-ui.js', '/commander-ui.js', '/research-ui.js', '/menu-ui.js', '/hyphen.js', '/atlas-map.js', '/atlas-ui.js', '/mapx-ui.js', '/scout-ui.js', '/codex-hunt-ui.js', '/scan-rank.js'].includes(url.pathname)) return send(res, 200, 'text/javascript; charset=utf-8', fs.readFileSync(path.join(__dirname, url.pathname.slice(1))));
   if (url.pathname === '/codex') return json(res, codex.index());
   if (url.pathname === '/codex/seek') return json(res, extra.seek());
+  if (url.pathname === '/codex/progress') return json(res, hunt.progress());
+  if (url.pathname === '/codex/spots') return json(res, hunt.spots(url.searchParams.get('id') || ''));
   if (url.pathname === '/codex/feed') return json(res, codex.history());
   if (url.pathname === '/codex/version') return json(res, codex.stamp());
   if (url.pathname === '/codex/entry') return json(res, codex.detail(url.searchParams.get('id') || '') || {});
@@ -464,13 +593,14 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/obs/state') return json(res, { lines: state.lines().concat(fuel.warnings(), fuelLine()), size: config.overlaySize, opacity: config.overlayOpacity,
     avatar: config.avatar, style: config.avatarStyle, talk: scanner.talk().mode, target: target.lines(), mark: target.mark(), targetStyle: { color: config.targetColor, poi: config.targetPoiColor, bg: config.targetBg, opacity: config.targetOpacity } });
   if (url.pathname === '/overlay') {
+    plateSeen = Date.now();
     const after = Number(url.searchParams.get('after') ?? -1);
     const news = state.since(after);
     // плашка сообщает, говорит ли сейчас голос
     if (url.searchParams.has('speaking')) scanner.speaking(url.searchParams.get('speaking') === '1');
     // нейроголос отдаёт готовые файлы, а пока он недоступен, текст читает голос Windows
     let say = config.voice ? news.say : [];
-    if (say.length && voice.push(say, persona.voice())) say = [];
+    if (say.length && voice.push(say, persona.voice(config.rate))) say = [];
     if (!config.voice) voice.clear();
     return json(res, { seq: news.seq, say, play: voice.take(), lines: state.lines().concat(fuel.warnings(), fuelLine()), voice: config.voice, rate: config.rate, volume: config.volume, cut: false,
       show: config.overlay, size: config.overlaySize, opacity: config.overlayOpacity, reset: config.overlayReset,
@@ -486,18 +616,22 @@ function place() {
   return { system: state.here.system, pos: state.here.pos, jump: state.here.jump, ship: view.ship.localised || view.ship.type };
 }
 
+// нынешний корабль, любой из ангара по номеру или пустая модель
+const shipNow = id => ship.view(state.here, path.join(DIR, 'ModulesInfo.json'), id == null || id === '' ? null : String(id));
 // свой корабль с оснащением; пустые модели из списка всех кораблей не разбираются
 function shipFor(id) {
-  const d = ship.view(state.here, path.join(DIR, 'ModulesInfo.json'), id == null || id === '' ? null : String(id));
+  const d = shipNow(id);
   return d.ship && !d.catalog && d.ship.modules.length ? { ship: d.ship, power: d.power } : null;
 }
 
 // строка для плашки: куда прыгать за топливом
 function fuelLine() {
-  const r = fuel.view(), best = r && r.options && r.options[0];
+  const r = state.away() ? null : fuel.view(), best = r && r.options && r.options[0];
   return best && best.path && best.path.length && !r.local ? ['Заправка: ' + best.path[0] + (best.path.length > 1 ? ' → ' + best.name : '')] : [];
 }
 
+// когда плашка последний раз спрашивала данные: так видно, что она запущена
+let plateSeen = 0;
 // вторая плашка не появится: overlay.ps1 сам это проверяет
 function startOverlay() {
   spawn('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', path.join(__dirname, 'overlay.ps1'), '-Port', String(PORT)],

@@ -105,7 +105,7 @@
     '<button data-kind="' + k + '" style="--tone:' + v.color + '" class="' + (k === chosen ? 'on' : '') + '">' + svg(v.icon) + v.name + '</button>').join('') + '</div>';
   const badge = k => '<span class="badge" style="--tone:' + KINDS[k].color + '">' + svg(KINDS[k].icon) + '</span>';
   const status = '<div role="status" class="dim" style="font-size:13px;margin-top:6px"></div>';
-  const noKey = '<section class="card warn">Для ответов ИИ нужен ключ GigaChat: вставьте его в настройках.</section>';
+  const noKey = '<section class="card warn">Для ответов ИИ нужен ключ GigaChat. <button onclick="openSettings(\'pilot\',\'gkey\')">Вставить ключ</button></section>';
 
   // ---------- список исследований ----------
   async function openList() {

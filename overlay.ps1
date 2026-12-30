@@ -60,7 +60,6 @@ $player = New-Object Windows.Media.MediaPlayer
 $script:queue = New-Object Collections.Queue
 $script:until = [DateTime]::MinValue
 $script:volume = 1.0
-$script:rate = 1.0
 function Test-Talking { $speech.State -eq 'Speaking' -or [DateTime]::Now -lt $script:until }
 function Stop-Voice {
   $speech.SpeakAsyncCancelAll()
@@ -73,9 +72,9 @@ function Step-Voice {
   $clip = $script:queue.Dequeue()
   $player.Open([Uri]$clip.file)
   $player.Volume = $script:volume
-  $player.SpeedRatio = $script:rate
+  # скорость речи уже учтена в файле: SpeedRatio заставлял проигрыватель пропускать до 0,6 с в начале
   $player.Play()
-  $script:until = [DateTime]::Now.AddSeconds($clip.seconds / $script:rate + 0.3)
+  $script:until = [DateTime]::Now.AddSeconds($clip.seconds + 0.3)
 }
 
 function Send-Setting($data) {
@@ -271,7 +270,6 @@ $timer.Add_Tick({
     $script:reset = $o.reset
     if (-not $o.voice) { Stop-Voice }
     $script:volume = $o.volume / 100
-    $script:rate = [double]$o.rate
     $speech.Rate = [int][Math]::Max(-10, [Math]::Min(10, [Math]::Round(($o.rate - 1) * 10) + 1))
     $speech.Volume = [int]$o.volume
     if ($o.cut) { Stop-Voice }

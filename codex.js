@@ -8,6 +8,7 @@ const fs = require('fs'), path = require('path');
 const bio = require('./bio.js');
 const state = require('./state.js');
 const regions = require('./codex-regions.js');
+const colour = require('./codex-colour.js');
 
 const DIR = path.join(__dirname, 'codex');
 const file = n => path.join(DIR, n + '.json');
@@ -26,6 +27,7 @@ const seenAt = new Map();      // EntryID или вид -> системы, гд�
 const names = new Map();       // SystemAddress -> название
 const coords = new Map();      // название -> координаты
 const inRegion = new Map();    // EntryID -> номера регионов, где запись открыта
+const spots = new Map();      // EntryID -> места находок с координатами
 const feed = [];               // открытия по порядку, для ленты
 let lastRegion = 0;
 regions.onReady(() => { version++; });
@@ -51,7 +53,14 @@ function handle(e) {
       isNew: !!e.IsNewEntry, traits: !!e.NewTraitsDiscovered, voucher: e.VoucherAmount || 0 });
     if (feed.length > 2000) feed.splice(0, feed.length - 1500);
   }
-  if (e.event === 'ScanOrganic') note(e.Species, names.get(e.SystemAddress));
+  if (e.event === 'CodexEntry' && e.Latitude != null && e.BodyID != null) {
+    if (!spots.has(e.EntryID)) spots.set(e.EntryID, []);
+    spots.get(e.EntryID).push({ address: String(e.SystemAddress), bodyId: e.BodyID, system: e.System, lat: e.Latitude, lon: e.Longitude, at: e.timestamp });
+  }
+  if (e.event === 'ScanOrganic') {
+    note(e.Species, names.get(e.SystemAddress));
+    if (e.Variant) note(e.Variant, names.get(e.SystemAddress));      // расцветка: то же имя, что у записи Кодекса
+  }
   if (e.event === 'CodexEntry') {
     const old = mine.get(e.EntryID);
     if (!old) version++;
@@ -213,7 +222,14 @@ function conditions(species) {
     'образцы через ' + bio.GENERA[s.genus][1] + ' м'].filter(Boolean).join('; ');
 }
 
+// список собирается заново, только когда что-то изменилось
+let built = { version: 0, list: [] };
 function entries() {
+  if (built.version !== version) built = { version, list: collect() };
+  return built.list;
+}
+
+function collect() {
   const out = new Map(), known = new Set();
   const add = (group, family, species, variant) => {
     const id = group + '|' + species;
@@ -225,7 +241,10 @@ function entries() {
   for (const x of ref || []) {
     known.add(x.id);
     const m = mine.get(x.id);
-    const s = add(groupOf(x), pageOf(x.cls) || 'Прочее', speciesOf(x.en), { name: x.en.includes(' - ') ? x.en.split(' - ')[1] : '', found: !!m, image: x.image || '', regions: [...(inRegion.get(x.id) || [])] });
+    const seenIn = new Set(inRegion.get(x.id) || []);
+    for (const name of seenAt.get(x.key) || []) { const no = regions.at(coords.get(name)); if (no) seenIn.add(no); }
+    const s = add(groupOf(x), pageOf(x.cls) || 'Прочее', speciesOf(x.en), { id: x.id, key: x.key, name: x.en.includes(' - ') ? x.en.split(' - ')[1] : '', ...colour.reason(x.key),
+      found: !!m || seenAt.has(x.key), image: x.image || '', regions: [...seenIn], can: regions.of(x.id), count: regions.count(x.id) });
     for (const no of regions.of(x.id)) s.can.add(no);
     for (const no of inRegion.get(x.id) || []) s.regions.add(no);
     s.value = s.value || x.reward || 0;
@@ -249,9 +268,12 @@ function entries() {
     for (const no of regions.of(m.id)) s.can.add(no);
     s.found = { system: m.system, region: m.region, date: m.date };
   }
-  return [...out.values()].map(s => ({ ...s, systems: [...s.systems].sort(), regions: [...s.regions], can: [...new Set([...s.can, ...s.regions])], cond: s.group === 'bio' ? conditions(s.en) : '',
-    found: s.found && (s.found.date === '9999' ? { ...s.found, date: '' } : s.found) }))
-    .sort((a, b) => a.family.localeCompare(b.family) || a.en.localeCompare(b.en));
+  // stats: известно ли, в каких регионах это встречали (для фумарол, гейзеров и звёзд такой статистики нет)
+  const list = [...out.values()].map(s => ({ ...s, ru: s.ru || colour.geoName(s.en), stats: s.can.size > 0, systems: [...s.systems].sort(), regions: [...s.regions], can: [...new Set([...s.can, ...s.regions])], cond: s.group === 'bio' ? conditions(s.en) : '',
+    found: s.found && (s.found.date === '9999' ? { ...s.found, date: '' } : s.found) }));
+  // регионы, где вид обычен: только там новая расцветка — вероятное открытие
+  for (const e of list) e.native = e.group === 'bio' && e.stats ? e.can.filter(no => colour.share(e, no) >= 0.5) : [];
+  return list.sort((a, b) => a.family.localeCompare(b.family) || a.en.localeCompare(b.en));
 }
 
 const distance = (c, pos) => pos ? Math.round(Math.hypot(c[0] - pos[0], c[1] - pos[1], c[2] - pos[2])) : null;
@@ -354,4 +376,6 @@ const region = () => regions.at(state.here.pos) || lastRegion;
 const changed = () => { version++; };
 const history = () => ({ regionNames: regions.names(), list: [...feed].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 60) });
 const places = () => poi;
-module.exports = { entries, region, changed, history, pageOf, photo, places, handle, start, update, updatePlaces, index, detail, translate, stamp };
+// места, где командир записал этот вид
+const spotsOf = e => e.variants.flatMap(v => (spots.get(v.id) || []).map(s => ({ ...s, colour: v.name })));
+module.exports = { entries, spotsOf, region, changed, history, pageOf, photo, places, handle, start, update, updatePlaces, index, detail, translate, stamp };

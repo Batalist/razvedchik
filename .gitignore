@@ -1,21 +1,34 @@
 # ключи
 compass.json
+plants.json
+atlas.json
+tracks.json
+samples.json
 *.key
 navigator/config.json
 
 # личные настройки и история игрока
 settings.json
+settings-backup.json
 marks.json
 overlay.json
 cubes.json
 diary.json
+diary.json.part
+diary-backup/
+diary-photos/
 research.json
 plan.json
+builds.json
 target-info.json
 news-told.json
 greet.json
 jokes.json
 codex-goals.json
+scan-list.json
+scan-rules.json
+*.json.bad
+expedition.json
 portrait-*.jpg
 
 # скачивается программой сама: чужие данные и переводы
